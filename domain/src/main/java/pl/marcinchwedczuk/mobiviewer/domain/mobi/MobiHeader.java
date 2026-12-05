@@ -175,6 +175,12 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
         return new OptionalStep(size, r -> r.bytes(name, size, Formats::unknownBytes));
     }
 
+    /** Absolute offset right after the last field of the header. */
+    public int end() {
+        Field last = fields.getLast();
+        return (int) (last.offset() + last.size());
+    }
+
     public boolean hasExth() {
         return (exthFlags & EXTH_PRESENT_FLAG) != 0;
     }

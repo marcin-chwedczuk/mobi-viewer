@@ -69,6 +69,26 @@ public final class Formats {
         return value + " (" + (name != null ? name : "unknown") + ")";
     }
 
+    /** Unsigned big-endian integer of up to 8 bytes. */
+    public static long unsignedBigEndian(byte[] bytes) {
+        if (bytes.length > 8) throw new IllegalArgumentException("Too many bytes: " + bytes.length);
+        long value = 0;
+        for (byte b : bytes) value = (value << 8) | (b & 0xFF);
+        return value;
+    }
+
+    /** Hex dump of the first bytes, e.g. {@code 00 01 FF ... (20 bytes)}. */
+    public static String hexPreview(byte[] bytes) {
+        int shown = Math.min(bytes.length, 16);
+        String hex = java.util.HexFormat.ofDelimiter(" ").withUpperCase().formatHex(bytes, 0, shown);
+        return bytes.length <= shown ? hex : hex + " \u2026 (%,d bytes)".formatted(bytes.length);
+    }
+
+    /** True when the bytes look like text (no control characters except whitespace). */
+    public static boolean isPrintable(String s) {
+        return !s.isEmpty() && s.chars().allMatch(c -> c >= 0x20 && c != 0x7F && c != 0xFFFD || c == '\n' || c == '\r' || c == '\t');
+    }
+
     /** Short description of bytes with unknown meaning. */
     public static String unknownBytes(byte[] bytes) {
         boolean zero = true, ff = true;
@@ -76,9 +96,10 @@ public final class Formats {
             zero &= b == 0;
             ff &= b == (byte) 0xFF;
         }
-        if (bytes.length > 0 && zero) return "%d bytes, all 0x00".formatted(bytes.length);
-        if (bytes.length > 0 && ff) return "%d bytes, all 0xFF".formatted(bytes.length);
-        return "%d bytes".formatted(bytes.length);
+        String size = bytes.length == 1 ? "1 byte" : "%,d bytes".formatted(bytes.length);
+        if (bytes.length > 0 && zero) return size + ", all 0x00";
+        if (bytes.length > 0 && ff) return size + ", all 0xFF";
+        return size;
     }
 
     /** E.g. {@code 0x000A (Read only, Backup)}. */

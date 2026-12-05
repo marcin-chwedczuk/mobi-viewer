@@ -3,6 +3,8 @@ package pl.marcinchwedczuk.mobiviewer.domain.mobi;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
+import pl.marcinchwedczuk.mobiviewer.domain.structure.BinaryContent;
+import pl.marcinchwedczuk.mobiviewer.domain.structure.Field;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.HeaderContent;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureNode;
 
@@ -29,6 +31,8 @@ class SampleFilesTest {
         return files.stream().map(file -> DynamicTest.dynamicTest(SAMPLES.relativize(file).toString(), () -> {
             StructureNode root = new MobiStructureLoader().load(file);
             assertAllHeaderFieldsHaveHelp(root);
+            assertNoErrors(root);
+            assertHeaderRecordsFullyCovered(root);
         }));
     }
 
@@ -40,6 +44,31 @@ class SampleFilesTest {
                     .sorted()
                     .toList();
         }
+    }
+
+    private static void assertNoErrors(StructureNode node) {
+        assertThat(node.title()).as("error node").isNotEqualTo("Error");
+        node.children().forEach(SampleFilesTest::assertNoErrors);
+    }
+
+    /** The headers of a header record must describe all of its bytes, without gaps or overlaps. */
+    private static void assertHeaderRecordsFullyCovered(StructureNode node) {
+        boolean isHeaderRecord = node.content() instanceof BinaryContent
+                && node.children().stream().anyMatch(c -> c.title().equals("PalmDOC Header"));
+        if (isHeaderRecord) {
+            BinaryContent record = (BinaryContent) node.content();
+            long expected = record.baseOffset();
+            for (StructureNode child : node.children()) {
+                for (Field f : ((HeaderContent) child.content()).fields()) {
+                    assertThat(f.offset()).as("%s: offset of %s / %s", node.title(), child.title(), f.name())
+                            .isEqualTo(expected);
+                    expected += f.size();
+                }
+            }
+            assertThat(expected).as("%s: end of last field", node.title())
+                    .isEqualTo(record.baseOffset() + record.data().remaining());
+        }
+        node.children().forEach(SampleFilesTest::assertHeaderRecordsFullyCovered);
     }
 
     private static void assertAllHeaderFieldsHaveHelp(StructureNode node) {

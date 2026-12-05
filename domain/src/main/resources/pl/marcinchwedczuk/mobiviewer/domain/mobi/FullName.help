@@ -1,0 +1,18 @@
+Help texts for the end of the header record: padding and the full name (title).
+
+## Padding Before Full Name
+<p>Bytes between the end of the EXTH header (or the MOBI header) and the full name.
+The EXTH header is padded with zeros to a multiple of 4 bytes, some tools leave a larger gap.</p>
+
+## Full Name
+<p>The book's full title, in the <i>Text Encoding</i> from the MOBI header. Its position and length
+are given by the <i>Full Name Offset</i> and <i>Full Name Length</i> fields of the MOBI header.</p>
+<p>EXTH record <code>503</code> (<i>Updated Title</i>), when present, takes precedence over this title.</p>
+
+## Padding After Full Name
+<p>Zeros up to the end of the header record. KindleGen and calibre usually reserve several kilobytes here,
+so that metadata can later be edited without moving the following records.</p>
+
+## Unknown (rest of record)
+<p>The rest of the header record. The full name could not be located here because
+the <i>Full Name Offset</i> / <i>Full Name Length</i> fields of the MOBI header point elsewhere.</p>

@@ -45,6 +45,23 @@ class MobiStructureLoaderTest {
     }
 
     @Test
+    void record0_shows_exth_and_full_name_and_cover_is_marked() throws Exception {
+        StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().textRecordCount(1).firstImageRecord(2)
+                        .exth(100, "Author").exthInt(201, 1).exthInt(202, 0)
+                        .fullName("Title", 16).build())
+                .record("text")
+                .record(JPEG).record(JPEG)
+                .build());
+
+        StructureNode section = child(root, "MOBI 6");
+        assertThat(titles(child(section, "Record 0")))
+                .containsExactly("PalmDOC Header", "MOBI Header", "EXTH Header", "Full Name");
+        assertThat(titles(child(section, "Images (2)")))
+                .containsExactly("Record 2 \u2014 JPEG (thumbnail)", "Record 3 \u2014 JPEG (cover)");
+    }
+
+    @Test
     void joint_mobi6_and_kf8_sections() throws Exception {
         StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()
                 .record(new HeaderRecordBuilder().fileVersion(6).textRecordCount(1).build())

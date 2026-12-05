@@ -1,34 +1,89 @@
 package pl.marcinchwedczuk.mobiviewer.domain.mobi;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 
-/** Builds a header record (record 0): PalmDOC header + MOBI header filled with zeros. */
+/**
+ * Builds a header record (record 0): PalmDOC header + MOBI header filled with zeros,
+ * optionally followed by an EXTH header, the full name and padding.
+ */
 final class HeaderRecordBuilder {
     private int textRecordCount = 1;
     private int fileVersion = 6;
     private int mobiHeaderLength = 0x108;
     private boolean withMobiHeader = true;
+    private int firstImageRecord = -1;
+    private final ByteArrayOutputStream exthEntries = new ByteArrayOutputStream();
+    private int exthCount = 0;
+    private boolean withExth = false;
+    private String fullName;
+    private int paddingAfterName = 0;
 
     HeaderRecordBuilder textRecordCount(int count) { this.textRecordCount = count; return this; }
     HeaderRecordBuilder fileVersion(int version) { this.fileVersion = version; return this; }
     HeaderRecordBuilder mobiHeaderLength(int length) { this.mobiHeaderLength = length; return this; }
     HeaderRecordBuilder withoutMobiHeader() { this.withMobiHeader = false; return this; }
+    HeaderRecordBuilder firstImageRecord(int index) { this.firstImageRecord = index; return this; }
+    HeaderRecordBuilder fullName(String name, int paddingAfter) {
+        this.fullName = name;
+        this.paddingAfterName = paddingAfter;
+        return this;
+    }
+
+    HeaderRecordBuilder exth(int type, byte[] data) {
+        withExth = true;
+        ByteBuffer entry = ByteBuffer.allocate(8 + data.length).putInt(type).putInt(8 + data.length).put(data);
+        exthEntries.writeBytes(entry.array());
+        exthCount++;
+        return this;
+    }
+
+    HeaderRecordBuilder exth(int type, String text) {
+        return exth(type, text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    HeaderRecordBuilder exthInt(int type, int value) {
+        return exth(type, ByteBuffer.allocate(4).putInt(value).array());
+    }
 
     byte[] build() {
-        ByteBuffer buf = ByteBuffer.allocate(16 + (withMobiHeader ? mobiHeaderLength : 0));
-        buf.putShort(0, (short) 2);                       // PalmDOC compression
-        buf.putInt(4, textRecordCount * 4096);            // text length
-        buf.putShort(8, (short) textRecordCount);
-        buf.putShort(10, (short) 4096);
+        var out = new ByteArrayOutputStream();
+        ByteBuffer head = ByteBuffer.allocate(16 + (withMobiHeader ? mobiHeaderLength : 0));
+        head.putShort(0, (short) 2);                      // PalmDOC compression
+        head.putInt(4, textRecordCount * 4096);           // text length
+        head.putShort(8, (short) textRecordCount);
+        head.putShort(10, (short) 4096);
         if (withMobiHeader) {
-            buf.put(16, new byte[] { 'M', 'O', 'B', 'I' });
-            buf.putInt(20, mobiHeaderLength);
-            buf.putInt(24, 2);                            // Mobi type
-            buf.putInt(28, 65001);                        // UTF-8
-            buf.putInt(36, fileVersion);
-            if (mobiHeaderLength >= 0xC8 - 16) buf.putInt(0xC0, 0xFFFF_FFFF); // FDST / first+last content record
-            if (mobiHeaderLength >= 0xCC - 16) buf.putInt(0xC8, 3);            // FCIS record
+            head.put(16, new byte[] { 'M', 'O', 'B', 'I' });
+            head.putInt(20, mobiHeaderLength);
+            head.putInt(24, 2);                           // Mobi type
+            head.putInt(28, 65001);                       // UTF-8
+            head.putInt(36, fileVersion);
+            if (mobiHeaderLength >= 0x70 - 16) head.putInt(0x6C, firstImageRecord);
+            if (mobiHeaderLength >= 0x84 - 16) head.putInt(0x80, withExth ? 0x50 : 0);
+            if (mobiHeaderLength >= 0xC8 - 16) head.putInt(0xC0, 0xFFFF_FFFF); // FDST / first+last content record
+            if (mobiHeaderLength >= 0xCC - 16) head.putInt(0xC8, 3);            // FCIS record
         }
-        return buf.array();
+        out.writeBytes(head.array());
+
+        if (withExth) {
+            int length = 12 + exthEntries.size();
+            out.writeBytes(ByteBuffer.allocate(12).put("EXTH".getBytes(StandardCharsets.US_ASCII))
+                    .putInt(length).putInt(exthCount).array());
+            out.writeBytes(exthEntries.toByteArray());
+            out.writeBytes(new byte[(4 - length % 4) % 4]); // padding
+        }
+
+        if (fullName != null) {
+            byte[] name = fullName.getBytes(StandardCharsets.UTF_8);
+            byte[] record = out.toByteArray();
+            ByteBuffer.wrap(record).putInt(0x54, record.length).putInt(0x58, name.length);
+            out.reset();
+            out.writeBytes(record);
+            out.writeBytes(name);
+            out.writeBytes(new byte[paddingAfterName]);
+        }
+        return out.toByteArray();
     }
 }

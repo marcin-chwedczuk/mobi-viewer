@@ -46,8 +46,8 @@ public final class MobiStructureLoader implements StructureLoader {
         int boundary = findBoundary(kinds);
         List<Section> sections = new ArrayList<>();
         if (count > 0) {
-            sections.add(Section.parse(db, 0, boundary >= 0 ? boundary : count, labels));
-            if (boundary >= 0) sections.add(Section.parse(db, boundary + 1, count, labels));
+            sections.add(Section.parse(db, 0, boundary >= 0 ? boundary : count, labels, kinds));
+            if (boundary >= 0) sections.add(Section.parse(db, boundary + 1, count, labels, kinds));
         }
 
         List<StructureNode> children = new ArrayList<>();
@@ -69,39 +69,65 @@ public final class MobiStructureLoader implements StructureLoader {
     }
 
     /**
-     * Records {@code [start, end)} of one book part.
+     * Records {@code [start, end)} of one book part, with the headers parsed from its header record.
      *
-     * @param error set when the headers could not be parsed
+     * @param errors problems found while parsing the headers, shown in the tree
      */
     private record Section(int start, int end, Optional<PalmDocHeader> palmDoc, Optional<MobiHeader> mobi,
-                           Optional<String> error) {
-        static Section parse(PalmDatabase db, int start, int end, String[] labels) {
+                           Optional<ExthHeader> exth, Optional<FullName> fullName, List<String> errors) {
+        static Section parse(PalmDatabase db, int start, int end, String[] labels, RecordKind[] kinds) {
+            var b = new Builder();
             RecordEntry headerRecord = db.records().get(start);
             if (headerRecord.problem().isPresent()) {
-                return new Section(start, end, Optional.empty(), Optional.empty(),
-                        Optional.of("The header record has an invalid offset."));
+                b.errors.add("The header record has an invalid offset.");
+                return b.build(start, end);
             }
             int recordStart = (int) headerRecord.offset();
             int recordEnd = (int) (headerRecord.offset() + headerRecord.size());
+            ByteBuffer file = db.file();
 
-            PalmDocHeader palmDoc;
             try {
-                palmDoc = PalmDocHeader.parse(db.file(), recordStart, recordEnd);
-            } catch (InvalidFileException e) {
-                return new Section(start, end, Optional.empty(), Optional.empty(), Optional.of(e.getMessage()));
-            }
-            int lastText = (int) Math.min(end - 1L, (long) start + palmDoc.textRecordCount());
-            for (int i = start + 1; i <= lastText; i++) labels[i] = "Text";
+                b.palmDoc = Optional.of(PalmDocHeader.parse(file, recordStart, recordEnd));
+                int lastText = (int) Math.min(end - 1L, (long) start + b.palmDoc.get().textRecordCount());
+                for (int i = start + 1; i <= lastText; i++) labels[i] = "Text";
 
-            if (!hasMobiMagic(db, start)) {
-                return new Section(start, end, Optional.of(palmDoc), Optional.empty(), Optional.empty()); // PalmDOC
-            }
-            try {
-                MobiHeader mobi = MobiHeader.parse(db.file(), recordStart, recordEnd, start);
-                return new Section(start, end, Optional.of(palmDoc), Optional.of(mobi), Optional.empty());
+                if (!hasMobiMagic(db, start)) return b.build(start, end); // plain PalmDOC
+
+                MobiHeader mobi = MobiHeader.parse(file, recordStart, recordEnd, start);
+                b.mobi = Optional.of(mobi);
+                int position = mobi.end();
+
+                if (mobi.hasExth()) {
+                    var context = new ExthHeader.Context(TextEncoding.charset(mobi.textEncoding()),
+                            mobi.firstImageRecord(), start, db.records().size());
+                    ExthHeader exth = ExthHeader.parse(file, position, recordEnd, context);
+                    b.exth = Optional.of(exth);
+                    position = exth.end();
+                    exth.coverRecord(context).ifPresent(i -> markImage(labels, kinds, (int) i, "cover"));
+                    exth.thumbnailRecord(context).ifPresent(i -> markImage(labels, kinds, (int) i, "thumbnail"));
+                }
+
+                b.fullName = Optional.of(FullName.parse(file, position, recordStart, recordEnd, mobi));
             } catch (InvalidFileException e) {
-                return new Section(start, end, Optional.of(palmDoc), Optional.empty(), Optional.of(e.getMessage()));
+                b.errors.add(e.getMessage());
             }
+            return b.build(start, end);
+        }
+
+        private static final class Builder {
+            Optional<PalmDocHeader> palmDoc = Optional.empty();
+            Optional<MobiHeader> mobi = Optional.empty();
+            Optional<ExthHeader> exth = Optional.empty();
+            Optional<FullName> fullName = Optional.empty();
+            final List<String> errors = new ArrayList<>();
+
+            Section build(int start, int end) {
+                return new Section(start, end, palmDoc, mobi, exth, fullName, List.copyOf(errors));
+            }
+        }
+
+        private static void markImage(String[] labels, RecordKind[] kinds, int index, String role) {
+            if (IMAGES.contains(kinds[index])) labels[index] = kinds[index].label() + " (" + role + ")";
         }
 
         private static boolean hasMobiMagic(PalmDatabase db, int index) {
@@ -114,7 +140,7 @@ public final class MobiStructureLoader implements StructureLoader {
         }
 
         String title() {
-            if (mobi.isEmpty()) return palmDoc.isPresent() && error.isEmpty() ? "PalmDOC" : "Book";
+            if (mobi.isEmpty()) return palmDoc.isPresent() && errors.isEmpty() ? "PalmDOC" : "Book";
             return mobi.get().isKf8() ? "KF8" : "MOBI " + mobi.get().fileVersion();
         }
 
@@ -144,7 +170,10 @@ public final class MobiStructureLoader implements StructureLoader {
             List<StructureNode> headers = new ArrayList<>();
             palmDoc.ifPresent(p -> headers.add(StructureNode.leaf("PalmDOC Header", new HeaderContent(p.fields()))));
             mobi.ifPresent(m -> headers.add(StructureNode.leaf("MOBI Header", new HeaderContent(m.fields()))));
-            error.ifPresent(e -> headers.add(StructureNode.leaf("Error", new EmptyContent("Cannot parse headers: " + e))));
+            exth.ifPresent(e -> headers.add(StructureNode.leaf("EXTH Header", new HeaderContent(e.fields()))));
+            fullName.filter(f -> !f.fields().isEmpty())
+                    .ifPresent(f -> headers.add(StructureNode.leaf("Full Name", new HeaderContent(f.fields()))));
+            for (String e : errors) headers.add(StructureNode.leaf("Error", new EmptyContent("Cannot parse headers: " + e)));
 
             StructureNode raw = recordNode(db, start, "");
             return new StructureNode("Record " + start, raw.content(), headers);

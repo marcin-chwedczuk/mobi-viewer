@@ -81,6 +81,16 @@ public final class FieldReader {
         return value;
     }
 
+    /** Like {@link #bytes(String, int, Function)}, but with help text given explicitly instead of looked up by name. */
+    public byte[] bytes(String name, int length, Function<byte[], String> format, String helpHtml)
+            throws InvalidFileException {
+        int start = advance(name, length);
+        byte[] value = new byte[length];
+        file.get(start, value);
+        fields.add(new Field(name, start, file.slice(start, length), format.apply(value), helpHtml));
+        return value;
+    }
+
     /** Absolute offset of the next field. */
     public int position() {
         return position;
