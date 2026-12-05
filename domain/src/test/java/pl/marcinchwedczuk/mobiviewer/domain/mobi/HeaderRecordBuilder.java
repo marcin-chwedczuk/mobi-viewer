@@ -14,6 +14,7 @@ final class HeaderRecordBuilder {
     private int compression = PalmDocHeader.COMPRESSION_PALMDOC;
     private int huffmanOffset, huffmanCount;
     private int fdstRecord = 0xFFFF_FFFF;
+    private int ncxIndex = 0xFFFF_FFFF;
     private int fileVersion = 6;
     private int mobiHeaderLength = 0x108;
     private boolean withMobiHeader = true;
@@ -29,6 +30,7 @@ final class HeaderRecordBuilder {
     HeaderRecordBuilder compression(int compression) { this.compression = compression; return this; }
     HeaderRecordBuilder huffman(int offset, int count) { this.huffmanOffset = offset; this.huffmanCount = count; return this; }
     HeaderRecordBuilder fdstRecord(int relativeIndex) { this.fdstRecord = relativeIndex; return this; }
+    HeaderRecordBuilder ncxIndex(int relativeIndex) { this.ncxIndex = relativeIndex; return this; }
     HeaderRecordBuilder fileVersion(int version) { this.fileVersion = version; return this; }
     HeaderRecordBuilder mobiHeaderLength(int length) { this.mobiHeaderLength = length; return this; }
     HeaderRecordBuilder withoutMobiHeader() { this.withMobiHeader = false; return this; }
@@ -73,6 +75,7 @@ final class HeaderRecordBuilder {
             if (mobiHeaderLength >= 0x78 - 16) head.putInt(0x70, huffmanOffset).putInt(0x74, huffmanCount);
             if (mobiHeaderLength >= 0xC8 - 16) head.putInt(0xC0, fdstRecord); // FDST / first+last content record
             if (mobiHeaderLength >= 0xCC - 16) head.putInt(0xC8, 3);            // FCIS record
+            if (mobiHeaderLength >= 0xF8 - 16) head.putInt(0xF4, ncxIndex);
         }
         out.writeBytes(head.array());
 

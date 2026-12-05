@@ -32,7 +32,7 @@ class SampleFilesTest {
             StructureNode root = new MobiStructureLoader().load(file);
             assertAllHeaderFieldsHaveHelp(root);
             assertNoErrors(root);
-            assertHeaderRecordsFullyCovered(root);
+            assertRecordsFullyCovered(root);
         }));
     }
 
@@ -51,15 +51,19 @@ class SampleFilesTest {
         node.children().forEach(SampleFilesTest::assertNoErrors);
     }
 
-    /** The headers of a header record must describe all of its bytes, without gaps or overlaps. */
-    private static void assertHeaderRecordsFullyCovered(StructureNode node) {
-        boolean isHeaderRecord = node.content() instanceof BinaryContent
-                && node.children().stream().anyMatch(c -> c.title().equals("PalmDOC Header"));
-        if (isHeaderRecord) {
+    /**
+     * A record whose children include field tables (header record, text, HUFF, CDIC, INDX records):
+     * the fields must describe all of its bytes, without gaps or overlaps.
+     */
+    private static void assertRecordsFullyCovered(StructureNode node) {
+        boolean hasFields = node.content() instanceof BinaryContent
+                && node.children().stream().anyMatch(c -> c.content() instanceof HeaderContent);
+        if (hasFields) {
             BinaryContent record = (BinaryContent) node.content();
             long expected = record.baseOffset();
             for (StructureNode child : node.children()) {
-                for (Field f : ((HeaderContent) child.content()).fields()) {
+                if (!(child.content() instanceof HeaderContent header)) continue;
+                for (Field f : header.fields()) {
                     assertThat(f.offset()).as("%s: offset of %s / %s", node.title(), child.title(), f.name())
                             .isEqualTo(expected);
                     expected += f.size();
@@ -68,7 +72,7 @@ class SampleFilesTest {
             assertThat(expected).as("%s: end of last field", node.title())
                     .isEqualTo(record.baseOffset() + record.data().remaining());
         }
-        node.children().forEach(SampleFilesTest::assertHeaderRecordsFullyCovered);
+        node.children().forEach(SampleFilesTest::assertRecordsFullyCovered);
     }
 
     private static void assertAllHeaderFieldsHaveHelp(StructureNode node) {

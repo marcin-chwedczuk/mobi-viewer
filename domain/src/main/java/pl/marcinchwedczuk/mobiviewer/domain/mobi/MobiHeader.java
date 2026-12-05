@@ -9,6 +9,8 @@ import pl.marcinchwedczuk.mobiviewer.domain.structure.Field;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.LongFunction;
@@ -22,7 +24,8 @@ import java.util.function.LongFunction;
  */
 public record MobiHeader(long headerLength, long fileVersion, long textEncoding, long exthFlags,
                          long fullNameOffset, long fullNameLength, long firstImageRecord, long extraDataFlags,
-                         long huffmanRecordOffset, long huffmanRecordCount, long fdstRecord, List<Field> fields) {
+                         long huffmanRecordOffset, long huffmanRecordCount, long fdstRecord,
+                         Map<String, Long> indexes, List<Field> fields) {
     /** Value of record index fields that point to no record. */
     public static final long NO_RECORD = 0xFFFF_FFFFL;
 
@@ -30,6 +33,15 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
     public static final int OFFSET = PalmDocHeader.SIZE;
 
     public static final long ENCODING_CP1252 = 1252;
+
+    /**
+     * Header fields that point to an INDX index. Indexes are read in this order; an index whose first
+     * record is already part of another index is skipped (KF8 files repeat the Fragment Index in the
+     * Orthographic Index field).
+     */
+    public static final List<String> INDEX_FIELDS = List.of(
+            "NCX Index", "Fragment Index", "Skeleton Index", "Guide Index", "Orthographic Index", "Inflection Index");
+
     public static final long ENCODING_UTF8 = 65001;
     public static final long EXTH_PRESENT_FLAG = 0x40;
 
@@ -41,7 +53,7 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
             Map.entry(257L, "news"), Map.entry(258L, "news feed"), Map.entry(259L, "news magazine"),
             Map.entry(513L, "PICS"), Map.entry(514L, "WORD"), Map.entry(515L, "XLS"), Map.entry(516L, "PPT"),
             Map.entry(517L, "TEXT"), Map.entry(518L, "HTML"));
-    private static final Map<Long, String> ENCODINGS = Map.of(
+    static final Map<Long, String> ENCODINGS = Map.of(
             ENCODING_CP1252, "CP1252, Western European", ENCODING_UTF8, "UTF-8");
 
     private static final String[] EXTH_FLAGS = { null, null, null, null, null, null, "EXTH header present" };
@@ -55,6 +67,7 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
         long extraDataFlags = 0;
         long huffmanRecordOffset, huffmanRecordCount;
         long fdstRecord = NO_RECORD;
+        final Map<String, Long> indexes = new LinkedHashMap<>();
     }
 
     @FunctionalInterface
@@ -66,6 +79,7 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
     private record OptionalStep(int size, Step step) { }
 
     public MobiHeader {
+        indexes = Collections.unmodifiableMap(new LinkedHashMap<>(indexes));
         fields = List.copyOf(fields);
     }
 
@@ -99,7 +113,7 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
 
         return new MobiHeader(v.headerLength, v.fileVersion, v.textEncoding, v.exthFlags,
                 v.fullNameOffset, v.fullNameLength, v.firstImageRecord, v.extraDataFlags,
-                v.huffmanRecordOffset, v.huffmanRecordCount, v.fdstRecord, r.fields());
+                v.huffmanRecordOffset, v.huffmanRecordCount, v.fdstRecord, v.indexes, r.fields());
     }
 
     private static List<OptionalStep> steps(Values v, LongFunction<String> recordIndex) {
@@ -110,7 +124,7 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
         steps.add(new OptionalStep(4, r -> v.fileVersion = r.u32("File Version", Formats::decimal)));
         for (String index : List.of("Orthographic Index", "Inflection Index", "Index Names", "Index Keys",
                 "Extra Index 0", "Extra Index 1", "Extra Index 2", "Extra Index 3", "Extra Index 4", "Extra Index 5")) {
-            steps.add(u32(index, recordIndex));
+            steps.add(INDEX_FIELDS.contains(index) ? indexPointer(v, index, recordIndex) : u32(index, recordIndex));
         }
         steps.add(u32("First Non-Book Record", recordIndex));
         steps.add(new OptionalStep(4, r -> v.fullNameOffset = r.u32("Full Name Offset", Formats::decimal)));
@@ -152,13 +166,13 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
         steps.add(bytes("Unknown 0xE8", 8));
         steps.add(new OptionalStep(4, r -> v.extraDataFlags =
                 r.u32("Extra Record Data Flags", n -> Formats.flags32(n, EXTRA_DATA_FLAGS))));
-        steps.add(u32("NCX Index", recordIndex));
+        steps.add(indexPointer(v, "NCX Index", recordIndex));
         steps.add(new OptionalStep(16, r -> {
             if (v.fileVersion >= 8) {
-                r.u32("Fragment Index", recordIndex);
-                r.u32("Skeleton Index", recordIndex);
+                indexPointer(v, "Fragment Index", recordIndex).step().read(r);
+                indexPointer(v, "Skeleton Index", recordIndex).step().read(r);
                 r.u32("DATP Record", recordIndex);
-                r.u32("Guide Index", recordIndex);
+                indexPointer(v, "Guide Index", recordIndex).step().read(r);
             } else {
                 r.bytes("Unknown 0xF8", 16, Formats::unknownBytes);
             }
@@ -174,6 +188,14 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
         String formatted = Formats.recordIndex(value);
         if (headerRecordIndex == 0 || value == 0xFFFF_FFFFL) return formatted;
         return formatted + " \u2192 record " + (value + headerRecordIndex);
+    }
+
+    /** Reads a record index of an INDX index and remembers it, unless it is {@link #NO_RECORD}. */
+    private static OptionalStep indexPointer(Values v, String name, LongFunction<String> format) {
+        return new OptionalStep(4, r -> {
+            long value = r.u32(name, format);
+            if (value != NO_RECORD) v.indexes.put(name, value);
+        });
     }
 
     private static OptionalStep u32(String name, LongFunction<String> format) {

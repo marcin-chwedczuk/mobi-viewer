@@ -76,7 +76,8 @@ public final class MobiStructureLoader implements StructureLoader {
      * @param errors problems found while parsing the headers, shown in the tree
      */
     private record Section(int start, int end, Optional<PalmDocHeader> palmDoc, Optional<MobiHeader> mobi,
-                           Optional<ExthHeader> exth, Optional<FullName> fullName, List<String> errors) {
+                           Optional<ExthHeader> exth, Optional<FullName> fullName, List<MobiIndex> indexes,
+                           List<String> errors) {
         static Section parse(PalmDatabase db, int start, int end, String[] labels, RecordKind[] kinds) {
             var b = new Builder();
             RecordEntry headerRecord = db.records().get(start);
@@ -110,6 +111,10 @@ public final class MobiStructureLoader implements StructureLoader {
                 }
 
                 b.fullName = Optional.of(FullName.parse(file, position, recordStart, recordEnd, mobi));
+                b.indexes.addAll(readIndexes(db, start, end, mobi, kinds, b.errors));
+                for (MobiIndex index : b.indexes) {
+                    index.parts().forEach(p -> labels[p.index()] = p.label());
+                }
             } catch (InvalidFileException e) {
                 b.errors.add(e.getMessage());
             }
@@ -121,11 +126,38 @@ public final class MobiStructureLoader implements StructureLoader {
             Optional<MobiHeader> mobi = Optional.empty();
             Optional<ExthHeader> exth = Optional.empty();
             Optional<FullName> fullName = Optional.empty();
+            final List<MobiIndex> indexes = new ArrayList<>();
             final List<String> errors = new ArrayList<>();
 
             Section build(int start, int end) {
-                return new Section(start, end, palmDoc, mobi, exth, fullName, List.copyOf(errors));
+                return new Section(start, end, palmDoc, mobi, exth, fullName, List.copyOf(indexes), List.copyOf(errors));
             }
+        }
+
+        /**
+         * Indexes the MOBI header points to. Orthographic and inflection indexes (dictionaries) are read
+         * only when they point to an INDX record not used by another index.
+         */
+        private static List<MobiIndex> readIndexes(PalmDatabase db, int start, int end, MobiHeader mobi,
+                                                   RecordKind[] kinds, List<String> errors) {
+            Charset charset = TextEncoding.charset(mobi.textEncoding());
+            List<MobiIndex> indexes = new ArrayList<>();
+            for (String name : MobiHeader.INDEX_FIELDS) {
+                Long relative = mobi.indexes().get(name);
+                if (relative == null || relative == 0) continue; // 0 would be the header record: no index
+                boolean dictionary = name.equals("Orthographic Index") || name.equals("Inflection Index");
+                long first = start + relative;
+                if (first <= start || first >= end) {
+                    if (!dictionary) errors.add("%s points to record %d, outside of the book part.".formatted(name, first));
+                    continue;
+                }
+                int index = (int) first;
+                if (indexes.stream().anyMatch(i -> i.contains(index))) continue;
+                if (dictionary && kinds[index] != RecordKind.INDX) continue;
+                indexes.add(MobiIndex.read(db, name, index, end, charset));
+            }
+            indexes.sort(java.util.Comparator.comparingInt(MobiIndex::firstRecord));
+            return indexes;
         }
 
         private static void markImage(String[] labels, RecordKind[] kinds, int index, String role) {
@@ -159,9 +191,12 @@ public final class MobiStructureLoader implements StructureLoader {
             List<StructureNode> others = new ArrayList<>();
             for (int i = start + 1 + textCount; i < end; i++) {
                 if (dictionary.isPresent() && dictionary.get().contains(i)) continue;
+                int record = i;
+                if (indexes.stream().anyMatch(index -> index.contains(record))) continue;
                 (IMAGES.contains(kinds[i]) ? images : others).add(recordNode(db, i, labels[i]));
             }
             dictionary.ifPresent(d -> children.add(dictionaryNode(db, d, labels)));
+            indexes.forEach(index -> children.add(indexNode(db, index, labels)));
             if (!images.isEmpty()) children.add(StructureNode.group("Images (%,d)".formatted(images.size()), images));
             children.addAll(others);
 
@@ -255,6 +290,27 @@ public final class MobiStructureLoader implements StructureLoader {
             System.arraycopy(decompressed, skip, bytes, 0, decompressed.length - skip);
             overlap.get(overlap.position(), bytes, decompressed.length - skip, overlap.remaining());
             return new String(bytes, charset);
+        }
+
+        private static StructureNode indexNode(PalmDatabase db, MobiIndex index, String[] labels) {
+            List<StructureNode> children = new ArrayList<>();
+            if (index.parts().getFirst().indx().isPresent()) {
+                children.add(StructureNode.leaf("Entries (%,d)".formatted(index.entries().size()), index.entriesTable()));
+            }
+            index.errors().forEach(e -> children.add(StructureNode.leaf("Error", new EmptyContent(e))));
+            for (MobiIndex.Part part : index.parts()) {
+                StructureNode raw = recordNode(db, part.index(), labels[part.index()]);
+                List<StructureNode> parts = new ArrayList<>();
+                part.indx().ifPresent(r -> parts.add(StructureNode.leaf("Record Layout", new HeaderContent(r.fields()))));
+                part.cncx().ifPresent(c -> parts.add(
+                        StructureNode.leaf("Strings (%,d)".formatted(c.strings().size()), c.table())));
+                part.problem().ifPresent(p -> parts.add(StructureNode.leaf("Error", new EmptyContent(p))));
+                children.add(new StructureNode(raw.title(), raw.content(), parts));
+            }
+            int last = index.firstRecord() + index.recordCount() - 1;
+            String records = last == index.firstRecord()
+                    ? "record " + last : "records %d\u2013%d".formatted(index.firstRecord(), last);
+            return StructureNode.group("%s (%s)".formatted(index.name(), records), children);
         }
 
         private static StructureNode dictionaryNode(PalmDatabase db, HuffCdicDictionary dictionary, String[] labels) {

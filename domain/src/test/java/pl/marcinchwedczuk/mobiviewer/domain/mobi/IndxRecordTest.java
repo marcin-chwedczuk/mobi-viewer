@@ -1,0 +1,158 @@
+package pl.marcinchwedczuk.mobiviewer.domain.mobi;
+
+import org.junit.jupiter.api.Test;
+import pl.marcinchwedczuk.mobiviewer.domain.help.HelpCatalog;
+import pl.marcinchwedczuk.mobiviewer.domain.io.InvalidFileException;
+import pl.marcinchwedczuk.mobiviewer.domain.structure.Field;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class IndxRecordTest {
+    private static IndxRecord primary(byte[] bytes, IndexKind kind) throws InvalidFileException {
+        return IndxRecord.parsePrimary(ByteBuffer.wrap(bytes), 0, bytes.length, kind, StandardCharsets.UTF_8);
+    }
+
+    private static IndxRecord data(byte[] bytes, IndxRecord primary) throws InvalidFileException {
+        return IndxRecord.parseData(ByteBuffer.wrap(bytes), 0, bytes.length, primary, StandardCharsets.UTF_8);
+    }
+
+    private static void assertFullyCovered(List<Field> fields, int length) {
+        long expected = 0;
+        for (Field f : fields) {
+            assertThat(f.offset()).as("offset of %s", f.name()).isEqualTo(expected);
+            expected += f.size();
+        }
+        assertThat(expected).isEqualTo(length);
+    }
+
+    @Test
+    void primary_record_has_tags_and_record_descriptors() throws Exception {
+        var index = new IndexBuilder().record().entry("00", 0x0F, 10, 20, 0, 0).entry("01", 0x0F, 30, 5, 3, 1);
+        byte[] bytes = index.primary();
+        IndxRecord primary = primary(bytes, IndexKind.NCX);
+
+        assertThat(primary.isPrimary()).isTrue();
+        assertThat(primary.controlByteCount()).isEqualTo(1);
+        assertThat(primary.tags()).hasSize(5).last().extracting(IndxRecord.Tag::endFlag).isEqualTo(true);
+        assertThat(primary.descriptors()).containsExactly(new IndxRecord.Descriptor("01", 2));
+        assertThat(primary.header().totalCount()).isEqualTo(2);
+        assertThat(primary.fields()).extracting(Field::name).contains(
+                "TAGX", "TAGX Length", "Control Byte Count", "TAGX Entry 1", "TAGX Entry 5",
+                "Index Record 1", "IDXT", "Index Record Offsets");
+        assertThat(primary.fields()).filteredOn(f -> f.name().equals("TAGX Entry 3")).extracting(Field::value)
+                .containsExactly("tag 3 (Label), 1 value per entry, mask 0x04");
+        assertThat(primary.fields()).filteredOn(f -> f.name().equals("TAGX Entry 5")).extracting(Field::value)
+                .containsExactly("end of control byte 1");
+        assertFullyCovered(primary.fields(), bytes.length);
+    }
+
+    @Test
+    void data_record_entries_are_decoded() throws Exception {
+        var index = new IndexBuilder().record()
+                .entry("00", 0x0F, 10, 300, 0, 0)
+                .entry("01", 0x05, 1000, 7); // tags 1 and 3 only
+        IndxRecord primary = primary(index.primary(), IndexKind.NCX);
+        byte[] bytes = index.data(0);
+        IndxRecord data = data(bytes, primary);
+
+        assertThat(data.isPrimary()).isFalse();
+        assertThat(data.entries()).extracting(IndxRecord.Entry::ident).containsExactly("00", "01");
+        assertThat(data.entries().get(0).values()).isEqualTo(Map.of(1, List.of(10L), 2, List.of(300L), 3, List.of(0L), 4, List.of(0L)));
+        assertThat(data.entries().get(1).values()).containsOnlyKeys(1, 3).containsEntry(1, List.of(1000L));
+        assertThat(data.fields()).extracting(Field::name).contains("Entry Count", "Entry 1", "Entry 2", "IDXT", "Entry Offsets");
+        assertThat(data.fields()).filteredOn(f -> f.name().equals("Entry 2")).extracting(Field::value)
+                .containsExactly("\"01\" · 1: 1000 · 3: 7");
+        assertFullyCovered(data.fields(), bytes.length);
+    }
+
+    @Test
+    void multi_bit_masks_give_value_counts_or_byte_counts() throws Exception {
+        // Like a skeleton index: tag 1 under mask 0x03, tag 6 (2 values per entry) under mask 0x0C.
+        int[][] tags = { { 1, 1, 0x03, 0 }, { 6, 2, 0x0C, 0 }, { 0, 0, 0, 1 } };
+        var index = new IndexBuilder().tags(tags).record()
+                // 0b01 tag 1 once, 0b01xx tag 6 once (2 values)
+                .entry("A", 0b0101, 5, 100, 200)
+                // 0b0001 | 0b1100: tag 1 once; tag 6 has all mask bits set, so a byte count (3) follows
+                .rawEntry("B", new byte[] { 1, 'B', 0b1101, (byte) 0x83, (byte) 0x85, 0x01, (byte) 0x80, (byte) 0x82 });
+        IndxRecord primary = primary(index.primary(), IndexKind.SKELETON);
+        IndxRecord data = data(index.data(0), primary);
+
+        assertThat(data.entries().get(0).values()).isEqualTo(Map.of(1, List.of(5L), 6, List.of(100L, 200L)));
+        assertThat(data.entries().get(1).values()).isEqualTo(Map.of(1, List.of(5L), 6, List.of(128L, 2L)));
+    }
+
+    @Test
+    void padding_after_last_entry_is_shown() throws Exception {
+        var index = new IndexBuilder().record().entry("00", 0x01, 1); // 5 bytes, then 3 bytes to align IDXT
+        byte[] bytes = index.data(0);
+        IndxRecord data = data(bytes, primary(index.primary(), IndexKind.NCX));
+
+        assertThat(data.entries().getFirst().unused()).isEqualTo(3);
+        assertThat(data.fields()).extracting(Field::name).containsSubsequence("Entry 1", "Padding", "IDXT");
+        assertFullyCovered(data.fields(), bytes.length);
+    }
+
+    @Test
+    void truncated_entry_is_an_error() throws Exception {
+        var index = new IndexBuilder().record().rawEntry("00", new byte[] { 2, '0', '0', 0x0F, 0x01 });
+        IndxRecord primary = primary(index.primary(), IndexKind.NCX);
+        assertThatThrownBy(() -> data(index.data(0), primary)).hasMessage("Index entry 1 is truncated.");
+    }
+
+    @Test
+    void tagx_end_markers_must_match_control_byte_count() throws Exception {
+        byte[] bytes = new IndexBuilder().record().entry("0", 0x01, 1).primary();
+        ByteBuffer.wrap(bytes).putInt(192 + 8, 2);
+        assertThatThrownBy(() -> primary(bytes, IndexKind.NCX))
+                .hasMessage("TAGX declares 2 control bytes, but has 1 end markers.");
+    }
+
+    @Test
+    void idxt_outside_of_record_is_an_error() {
+        byte[] bytes = new IndexBuilder().record().entry("0", 0x01, 1).primary();
+        ByteBuffer.wrap(bytes).putInt(20, bytes.length);
+        assertThatThrownBy(() -> primary(bytes, IndexKind.NCX)).hasMessageContaining("is outside of the INDX record");
+    }
+
+    @Test
+    void wrong_identifier_is_an_error() {
+        byte[] bytes = new IndexBuilder().record().primary();
+        bytes[0] = 'X';
+        assertThatThrownBy(() -> primary(bytes, IndexKind.NCX)).hasMessageStartingWith("Not an INDX record");
+    }
+
+    @Test
+    void cncx_strings_have_keys_and_padding() throws Exception {
+        byte[] bytes = new IndexBuilder().string("Dedication").string("Zażółć").cncx();
+        CncxRecord cncx = CncxRecord.parse(ByteBuffer.wrap(bytes), 0, bytes.length, 1, StandardCharsets.UTF_8);
+
+        assertThat(cncx.strings()).extracting(CncxRecord.Entry::text).containsExactly("Dedication", "Zażółć");
+        assertThat(cncx.strings()).extracting(CncxRecord.Entry::key).containsExactly(0x10000L, 0x10000L + 11);
+        assertThat(cncx.padding()).isEqualTo(bytes.length - 11 - 11);
+        assertThat(cncx.table().rows().get(1)).containsExactly("11", Long.toString(0x10000 + 11), "10", "\"Zażółć\"");
+    }
+
+    @Test
+    void truncated_cncx_string_is_an_error() {
+        byte[] bytes = { (byte) 0x85, 'a', 'b' };
+        assertThatThrownBy(() -> CncxRecord.parse(ByteBuffer.wrap(bytes), 0, bytes.length, 0, StandardCharsets.UTF_8))
+                .hasMessageContaining("the string at offset 0 runs past the end of the record");
+    }
+
+    @Test
+    void help_entries_exist() {
+        assertThat(HelpCatalog.load(IndxRecord.class, "Indx.help").fieldNames()).containsExactlyInAnyOrder(
+                "Identifier", "Header Length", "Unknown 0x08", "Index Type", "Unknown 0x10", "IDXT Offset",
+                "Index Record Count", "Entry Count", "Text Encoding", "Language", "Total Entry Count",
+                "ORDT Offset", "LIGT Offset", "LIGT Count", "CNCX Record Count", "Unknown 0x38",
+                "ORDT Count", "ORDT Entry Count", "ORDT1 Offset", "ORDT2 Offset", "TAGX Offset",
+                "Unknown (rest of header)", "Unknown", "TAGX", "TAGX Length", "Control Byte Count", "TAGX Entry",
+                "Index Record", "Entry", "Padding", "IDXT", "IDXT Offsets");
+    }
+}

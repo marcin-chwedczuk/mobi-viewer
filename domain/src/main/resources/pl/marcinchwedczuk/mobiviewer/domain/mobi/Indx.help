@@ -1,0 +1,116 @@
+Help texts for INDX records. An index is a primary INDX record (header, TAGX and descriptors of the
+data records), the data INDX records holding the entries, and the CNCX records with their strings.
+
+## Identifier
+<p>Signature <code>INDX</code>.</p>
+
+## Header Length
+<p>Length of the INDX header, usually <code>192</code>. The TAGX section (primary record) or the
+entries (data records) follow it.</p>
+
+## Unknown 0x08
+<p>Unknown, <code>0</code> in all known files.</p>
+
+## Index Type
+<p>In all known books <code>0</code> in the primary record and <code>1</code> in data records.
+Dictionaries are reported to use <code>2</code> for inflection indexes.</p>
+
+## Unknown 0x10
+<p>Unknown. Usually <code>2</code> or <code>6</code> in the primary record (perhaps a version of the
+tool that made the file) and <code>0</code> in data records.</p>
+
+## IDXT Offset
+<p>Offset of the IDXT section from the start of the record. The IDXT section lists the offsets of the
+entries (data records) or of the index record descriptors (primary record).</p>
+
+## Index Record Count
+<p>Number of data INDX records. They directly follow the primary record; the CNCX records follow them.</p>
+
+## Entry Count
+<p>Number of entries in this data record.</p>
+
+## Text Encoding
+<p>Encoding of the entry names and CNCX strings: <code>65001</code> UTF-8 or <code>1252</code>
+Windows-1252. Set in the primary record only.</p>
+
+## Language
+<p>Language of the index, as a Windows LCID. Set in the primary record only, often <code>0xFFFFFFFF</code>.</p>
+
+## Total Entry Count
+<p>Number of entries in all data records together. Set in the primary record only.</p>
+
+## ORDT Offset
+<p>Offset of the ORDT section. Used by dictionaries only.</p>
+
+## LIGT Offset
+<p>Offset of the LIGT section (ligatures). Used by dictionaries only.</p>
+
+## LIGT Count
+<p>Number of LIGT entries. Used by dictionaries only.</p>
+
+## CNCX Record Count
+<p>Number of CNCX records after the data records. CNCX records hold strings that entries refer to,
+e.g. the labels of table of contents entries.</p>
+
+## Unknown 0x38
+<p>Unknown, all zeros in all known files.</p>
+
+## ORDT Count
+<p>Non-zero when the entry names are encoded with the ORDT character table. Used by dictionaries only.</p>
+
+## ORDT Entry Count
+<p>Number of entries in each ORDT table.</p>
+
+## ORDT1 Offset
+<p>Offset of the first ORDT table (8-bit values).</p>
+
+## ORDT2 Offset
+<p>Offset of the second ORDT table (16-bit characters). An entry name byte <i>n</i> stands for the
+<i>n</i>-th character of this table.</p>
+
+## TAGX Offset
+<p>Offset of the TAGX section, in the primary record only (<code>0</code> in data records).</p>
+
+## Unknown (rest of header)
+<p>Header bytes after the known fields.</p>
+
+## Unknown
+<p>Bytes not covered by any known part of the record.</p>
+
+## TAGX
+<p>Signature of the TAGX section. TAGX lists the tags (kinds of values) that entries of this index
+may have.</p>
+
+## TAGX Length
+<p>Length of the TAGX section including the 12-byte TAGX header.</p>
+
+## Control Byte Count
+<p>Number of control bytes at the start of each entry, after its name. Control bytes say which tags
+the entry has and how many values each tag has.</p>
+
+## TAGX Entry
+<p>Four bytes: tag number, number of values per entry, bit mask and end flag.</p>
+<p>The mask selects bits of a control byte. When the masked bits are zero the entry does not have the
+tag. Otherwise the masked value (shifted right) is the number of value groups; when all bits of a
+multi-bit mask are set, a number with the size in bytes of the values follows the control bytes
+instead. An entry with the end flag set moves to the next control byte.</p>
+<p>The tag meanings shown here depend on the kind of index (NCX, fragment, skeleton, guide).</p>
+
+## Index Record
+<p>Describes one data record: the name of its last entry (length byte and name) and the number of
+entries (2 bytes). Readers use it to find the record holding a given entry.</p>
+
+## Entry
+<p>An index entry: name length (1 byte), name, control bytes, then the tag values as variable-length
+numbers (7 bits per byte, the last byte has the high bit set).</p>
+<p>All entries of the index are decoded in the <b>Entries</b> node of the index.</p>
+
+## Padding
+<p>Unused bytes, usually zeros, that align the next part to 4 bytes.</p>
+
+## IDXT
+<p>Signature of the IDXT section, the table of offsets at the end of each INDX record.</p>
+
+## IDXT Offsets
+<p>2-byte offsets, from the start of the record, of the entries (data records) or of the index
+record descriptors (primary record).</p>

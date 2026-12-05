@@ -182,4 +182,82 @@ class MobiStructureLoaderTest {
         assertThat(titles(child(root, "PalmDOC"))).containsExactly("Record 0", "Text Records (1)");
         assertThat(titles(child(child(root, "PalmDOC"), "Record 0"))).containsExactly("PalmDOC Header");
     }
+
+    private static IndexBuilder ncx() {
+        var index = new IndexBuilder();
+        int dedication = index.nextStringKey();
+        index.string("Dedication");
+        int contents = index.nextStringKey();
+        index.string("Contents");
+        return index.record().entry("00", 0x0F, 0, 2, dedication, 0).entry("01", 0x0F, 2, 2, contents, 0);
+    }
+
+    @Test
+    void ncx_index_is_decoded_with_cncx_strings() throws Exception {
+        IndexBuilder ncx = ncx();
+        StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().textRecordCount(1).textLength(4).ncxIndex(2).build())
+                .record("text")
+                .record(ncx.primary()).record(ncx.data(0)).record(ncx.cncx())
+                .build());
+
+        StructureNode section = child(root, "MOBI 6");
+        assertThat(titles(section)).containsExactly("Record 0", "Text Records (1)", "NCX Index (records 2\u20134)");
+        StructureNode index = child(section, "NCX Index (records 2\u20134)");
+        assertThat(titles(index)).containsExactly("Entries (2)", "Record 2 — INDX", "Record 3 — INDX", "Record 4 — CNCX");
+        assertThat(titles(child(index, "Record 2 — INDX"))).containsExactly("Record Layout");
+        assertThat(titles(child(index, "Record 4 — CNCX"))).containsExactly("Strings (2)");
+
+        TableContent entries = (TableContent) child(index, "Entries (2)").content();
+        assertThat(entries.columns()).containsExactly("#", "Entry", "Text Offset (tag 1)", "Text Length (tag 2)",
+                "Label (tag 3)", "Depth (tag 4)");
+        assertThat(entries.rows()).containsExactly(
+                List.of("0", "00", "0", "2", "\"Dedication\"", "0"),
+                List.of("1", "01", "2", "2", "\"Contents\"", "0"));
+
+        TableContent list = (TableContent) child(root, "Record List (5)").content();
+        assertThat(list.rows()).extracting(row -> row.getLast())
+                .containsExactly("MOBI headers", "Text", "INDX", "INDX", "CNCX");
+    }
+
+    @Test
+    void index_inconsistencies_are_reported() throws Exception {
+        IndexBuilder ncx = ncx().totalCount(5);
+        StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().textRecordCount(1).textLength(4).ncxIndex(2).build())
+                .record("text")
+                .record(ncx.primary()).record(ncx.data(0)).record(ncx.cncx())
+                .build());
+
+        StructureNode index = child(child(root, "MOBI 6"), "NCX Index (records 2\u20134)");
+        assertThat(titles(index)).contains("Error");
+        assertThat(((EmptyContent) child(index, "Error").content()).message())
+                .isEqualTo("The index has 2 entries, the primary INDX record says 5.");
+    }
+
+    @Test
+    void broken_index_record_is_shown_as_error() throws Exception {
+        IndexBuilder ncx = ncx();
+        byte[] data = ncx.data(0);
+        data[0] = 'X';
+        StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().textRecordCount(1).textLength(4).ncxIndex(2).build())
+                .record("text")
+                .record(ncx.primary()).record(data).record(ncx.cncx())
+                .build());
+
+        StructureNode index = child(child(root, "MOBI 6"), "NCX Index (records 2\u20134)");
+        assertThat(titles(child(index, "Record 3 — INDX"))).containsExactly("Error");
+    }
+
+    @Test
+    void index_pointer_outside_of_book_part_is_reported() throws Exception {
+        StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().textRecordCount(1).textLength(4).ncxIndex(7).build())
+                .record("text").build());
+
+        StructureNode header = child(child(root, "MOBI 6"), "Record 0");
+        assertThat(((EmptyContent) child(header, "Error").content()).message())
+                .endsWith("NCX Index points to record 7, outside of the book part.");
+    }
 }
