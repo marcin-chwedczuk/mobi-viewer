@@ -150,24 +150,74 @@ public final class MobiStructureLoader implements StructureLoader {
             List<StructureNode> children = new ArrayList<>();
             children.add(headerRecordNode(db));
 
+            Optional<HuffCdicDictionary> dictionary = mobi.flatMap(m -> HuffCdicDictionary.read(db, m, start, end));
+
             int textCount = textRecordCount();
-            if (textCount > 0) children.add(textRecordsNode(db, textCount, labels));
+            if (textCount > 0) children.add(textRecordsNode(db, textCount, labels, dictionary));
 
             List<StructureNode> images = new ArrayList<>();
             List<StructureNode> others = new ArrayList<>();
             for (int i = start + 1 + textCount; i < end; i++) {
+                if (dictionary.isPresent() && dictionary.get().contains(i)) continue;
                 (IMAGES.contains(kinds[i]) ? images : others).add(recordNode(db, i, labels[i]));
             }
+            dictionary.ifPresent(d -> children.add(dictionaryNode(db, d, labels)));
             if (!images.isEmpty()) children.add(StructureNode.group("Images (%,d)".formatted(images.size()), images));
             children.addAll(others);
 
             return StructureNode.group(title(), children);
         }
 
-        private StructureNode textRecordsNode(PalmDatabase db, int textCount, String[] labels) {
-            BookText bookText = BookText.read(db, start + 1, textCount, palmDoc.orElseThrow(), mobi);
+        /**
+         * In KF8 the PalmDOC Text Length covers only the first flow (the HTML); CSS and SVG flows follow it
+         * in the same text. The whole text ends where the last flow in the FDST record ends.
+         */
+        private BookText.ExpectedLength expectedTextLength(PalmDatabase db) {
+            var palmDocLength = new BookText.ExpectedLength(palmDoc.orElseThrow().textLength(), "PalmDOC header");
+            if (mobi.isEmpty() || !mobi.get().isKf8() || mobi.get().fdstRecord() == MobiHeader.NO_RECORD) {
+                return palmDocLength;
+            }
+            long index = start + mobi.get().fdstRecord();
+            if (index >= end) return palmDocLength;
+            ByteBuffer fdst = db.recordData((int) index);
+            if (fdst.remaining() < 20 || fdst.getInt(fdst.position()) != 0x46445354 /* FDST */) return palmDocLength;
+            long count = Integer.toUnsignedLong(fdst.getInt(fdst.position() + 8));
+            long lastEnd = 12 + 8 * (count - 1) + 4;
+            if (count == 0 || lastEnd + 4 > fdst.remaining()) return palmDocLength;
+            return new BookText.ExpectedLength(
+                    Integer.toUnsignedLong(fdst.getInt(fdst.position() + (int) lastEnd)), "FDST record");
+        }
+
+        /** Why the text cannot be decompressed, if it cannot. */
+        private Optional<String> unavailable(Optional<HuffCdicDictionary> dictionary) {
+            PalmDocHeader p = palmDoc.orElseThrow();
+            if (p.encryption() != 0) return Optional.of("The text is encrypted (DRM) and cannot be shown.");
+            return switch (p.compression()) {
+                case PalmDocHeader.COMPRESSION_NONE, PalmDocHeader.COMPRESSION_PALMDOC -> Optional.empty();
+                case PalmDocHeader.COMPRESSION_HUFF_CDIC -> dictionary.isEmpty()
+                        ? Optional.of("The text is HUFF/CDIC compressed, but the MOBI header declares no HUFF/CDIC records.")
+                        : dictionary.get().error().map(e -> "The HUFF/CDIC dictionary cannot be read: " + e);
+                default -> Optional.of("Unknown compression " + p.compression() + ".");
+            };
+        }
+
+        private BookText.Decompressor decompressor(Optional<HuffCdicDictionary> dictionary) {
+            return switch (palmDoc.orElseThrow().compression()) {
+                case PalmDocHeader.COMPRESSION_PALMDOC -> PalmDocCompression::decompress;
+                case PalmDocHeader.COMPRESSION_HUFF_CDIC -> dictionary.flatMap(HuffCdicDictionary::decoder)
+                        .<BookText.Decompressor>map(d -> d::decompress)
+                        .orElse(data -> { throw new IllegalStateException("No HUFF/CDIC decoder"); });
+                default -> BookText::copy;
+            };
+        }
+
+        private StructureNode textRecordsNode(PalmDatabase db, int textCount, String[] labels,
+                                              Optional<HuffCdicDictionary> dictionary) {
+            Optional<String> unsupported = unavailable(dictionary);
+            BookText bookText = BookText.read(db, start + 1, textCount, palmDoc.orElseThrow(),
+                    mobi.map(MobiHeader::extraDataFlags).orElse(0L), expectedTextLength(db),
+                    decompressor(dictionary), unsupported);
             Charset charset = TextEncoding.charset(mobi.map(MobiHeader::textEncoding).orElse(MobiHeader.ENCODING_CP1252));
-            Optional<String> unsupported = BookText.unsupported(palmDoc.get());
 
             List<StructureNode> children = new ArrayList<>();
             NodeContent text = bookText.text()
@@ -205,6 +255,28 @@ public final class MobiStructureLoader implements StructureLoader {
             System.arraycopy(decompressed, skip, bytes, 0, decompressed.length - skip);
             overlap.get(overlap.position(), bytes, decompressed.length - skip, overlap.remaining());
             return new String(bytes, charset);
+        }
+
+        private static StructureNode dictionaryNode(PalmDatabase db, HuffCdicDictionary dictionary, String[] labels) {
+            List<StructureNode> children = new ArrayList<>();
+            dictionary.error().ifPresent(e -> children.add(StructureNode.leaf("Error", new EmptyContent(e))));
+            for (int i = dictionary.firstRecord(); i < dictionary.firstRecord() + dictionary.count(); i++) {
+                StructureNode raw = recordNode(db, i, labels[i]);
+                List<StructureNode> parts = new ArrayList<>();
+                int cdicIndex = i - dictionary.firstRecord() - 1;
+                if (cdicIndex < 0 && dictionary.huff().isPresent()) {
+                    HuffRecord huff = dictionary.huff().get();
+                    parts.add(StructureNode.leaf("HUFF Header", new HeaderContent(huff.fields())));
+                    parts.add(StructureNode.leaf("Cache Table", huff.cacheTable()));
+                    parts.add(StructureNode.leaf("Base Table", huff.baseTable()));
+                } else if (cdicIndex >= 0 && cdicIndex < dictionary.cdics().size()) {
+                    CdicRecord cdic = dictionary.cdics().get(cdicIndex);
+                    parts.add(StructureNode.leaf("CDIC Header", new HeaderContent(cdic.fields())));
+                    parts.add(StructureNode.leaf("Phrases (%,d)".formatted(cdic.phrases().size()), cdic.phraseTable()));
+                }
+                children.add(new StructureNode(raw.title(), raw.content(), parts));
+            }
+            return StructureNode.group("HUFF/CDIC Dictionary (%d)".formatted(dictionary.count()), children);
         }
 
         private StructureNode headerRecordNode(PalmDatabase db) {

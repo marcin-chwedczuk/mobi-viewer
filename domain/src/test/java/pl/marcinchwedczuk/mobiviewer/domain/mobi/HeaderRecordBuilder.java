@@ -11,6 +11,9 @@ import java.nio.charset.StandardCharsets;
 final class HeaderRecordBuilder {
     private int textRecordCount = 1;
     private Integer textLength;
+    private int compression = PalmDocHeader.COMPRESSION_PALMDOC;
+    private int huffmanOffset, huffmanCount;
+    private int fdstRecord = 0xFFFF_FFFF;
     private int fileVersion = 6;
     private int mobiHeaderLength = 0x108;
     private boolean withMobiHeader = true;
@@ -23,6 +26,9 @@ final class HeaderRecordBuilder {
 
     HeaderRecordBuilder textRecordCount(int count) { this.textRecordCount = count; return this; }
     HeaderRecordBuilder textLength(int length) { this.textLength = length; return this; }
+    HeaderRecordBuilder compression(int compression) { this.compression = compression; return this; }
+    HeaderRecordBuilder huffman(int offset, int count) { this.huffmanOffset = offset; this.huffmanCount = count; return this; }
+    HeaderRecordBuilder fdstRecord(int relativeIndex) { this.fdstRecord = relativeIndex; return this; }
     HeaderRecordBuilder fileVersion(int version) { this.fileVersion = version; return this; }
     HeaderRecordBuilder mobiHeaderLength(int length) { this.mobiHeaderLength = length; return this; }
     HeaderRecordBuilder withoutMobiHeader() { this.withMobiHeader = false; return this; }
@@ -52,7 +58,7 @@ final class HeaderRecordBuilder {
     byte[] build() {
         var out = new ByteArrayOutputStream();
         ByteBuffer head = ByteBuffer.allocate(16 + (withMobiHeader ? mobiHeaderLength : 0));
-        head.putShort(0, (short) 2);                      // PalmDOC compression
+        head.putShort(0, (short) compression);
         head.putInt(4, textLength != null ? textLength : textRecordCount * 4096);
         head.putShort(8, (short) textRecordCount);
         head.putShort(10, (short) 4096);
@@ -64,7 +70,8 @@ final class HeaderRecordBuilder {
             head.putInt(36, fileVersion);
             if (mobiHeaderLength >= 0x70 - 16) head.putInt(0x6C, firstImageRecord);
             if (mobiHeaderLength >= 0x84 - 16) head.putInt(0x80, withExth ? 0x50 : 0);
-            if (mobiHeaderLength >= 0xC8 - 16) head.putInt(0xC0, 0xFFFF_FFFF); // FDST / first+last content record
+            if (mobiHeaderLength >= 0x78 - 16) head.putInt(0x70, huffmanOffset).putInt(0x74, huffmanCount);
+            if (mobiHeaderLength >= 0xC8 - 16) head.putInt(0xC0, fdstRecord); // FDST / first+last content record
             if (mobiHeaderLength >= 0xCC - 16) head.putInt(0xC8, 3);            // FCIS record
         }
         out.writeBytes(head.array());

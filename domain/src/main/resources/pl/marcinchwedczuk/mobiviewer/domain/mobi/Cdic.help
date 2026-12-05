@@ -1,0 +1,29 @@
+Help texts for CDIC records of HUFF/CDIC compression.
+
+## Identifier
+<p>Signature <code>CDIC</code>. CDIC records follow the HUFF record and together hold the phrase dictionary.</p>
+
+## Header Length
+<p>Length of this header, always <code>16</code>.</p>
+
+## Phrase Count
+<p>Number of phrases in <b>all</b> CDIC records together (the same value in every CDIC record).</p>
+
+## Code Bits
+<p>Each CDIC record holds up to <code>2^Code Bits</code> phrases; only the last record holds fewer.
+A Huffman code selects a phrase by its number across all CDIC records.</p>
+
+## Phrase Offsets
+<p>One 2-byte offset per phrase in this record, relative to the end of the 16-byte header.</p>
+
+## Unused Offsets
+<p>Unused part of the offset table. Some tools always reserve room for <code>2^Code Bits</code> offsets,
+even in the last record that holds fewer phrases.</p>
+
+## Phrases
+<p>The phrases. Each one is a 2-byte length followed by the phrase bytes:</p>
+<ul>
+<li>bit 15 of the length set &ndash; the phrase is literal text</li>
+<li>bit 15 clear &ndash; the phrase is itself HUFF/CDIC compressed and is expanded when first used</li>
+</ul>
+<p>Listed in the <b>Phrases</b> node. Ends with padding to an even length.</p>

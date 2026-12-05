@@ -96,16 +96,66 @@ class MobiStructureLoaderTest {
     }
 
     @Test
-    void unsupported_compression_is_explained_not_reported_as_error() throws Exception {
-        byte[] header = new HeaderRecordBuilder().textRecordCount(1).build();
-        java.nio.ByteBuffer.wrap(header).putShort(0, (short) PalmDocHeader.COMPRESSION_HUFF_CDIC);
-
+    void huff_cdic_text_is_decompressed_and_dictionary_shown() throws Exception {
         StructureNode root = MobiStructureLoader.build("book.azw3", new PalmDbBuilder()
-                .record(header).record("data").build());
+                .record(new HeaderRecordBuilder().textRecordCount(1).textLength(8)
+                        .compression(PalmDocHeader.COMPRESSION_HUFF_CDIC).huffman(2, 2).build())
+                .record(HuffCdicTestData.COMPRESSED)
+                .record(HuffCdicTestData.huff())
+                .record(HuffCdicTestData.cdic())
+                .build());
+
+        StructureNode section = child(root, "MOBI 6");
+        assertThat(titles(section)).containsExactly("Record 0", "Text Records (1)", "HUFF/CDIC Dictionary (2)");
+        StructureNode text = child(section, "Text Records (1)");
+        assertThat(titles(text)).containsExactly("Book Text", "Record 1 — Text");
+        assertThat(((TextContent) child(text, "Book Text").content()).text()).isEqualTo(HuffCdicTestData.DECOMPRESSED);
+
+        StructureNode dictionary = child(section, "HUFF/CDIC Dictionary (2)");
+        assertThat(titles(dictionary)).containsExactly("Record 2 — HUFF", "Record 3 — CDIC");
+        assertThat(titles(child(dictionary, "Record 2 — HUFF"))).containsExactly("HUFF Header", "Cache Table", "Base Table");
+        assertThat(titles(child(dictionary, "Record 3 — CDIC"))).containsExactly("CDIC Header", "Phrases (4)");
+    }
+
+    @Test
+    void broken_huff_cdic_dictionary_is_reported() throws Exception {
+        byte[] cdic = HuffCdicTestData.cdic();
+        cdic[0] = 'X';
+        StructureNode root = MobiStructureLoader.build("book.azw3", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().textRecordCount(1)
+                        .compression(PalmDocHeader.COMPRESSION_HUFF_CDIC).huffman(2, 2).build())
+                .record(HuffCdicTestData.COMPRESSED).record(HuffCdicTestData.huff()).record(cdic)
+                .build());
+
+        StructureNode section = child(root, "MOBI 6");
+        assertThat(titles(child(section, "HUFF/CDIC Dictionary (2)"))).containsExactly("Error", "Record 2 — HUFF", "Record 3"); // broken magic: kind not detected
+        StructureNode text = child(section, "Text Records (1)");
+        assertThat(((EmptyContent) child(text, "Book Text").content()).message())
+                .startsWith("The HUFF/CDIC dictionary cannot be read: Not a CDIC record");
+    }
+
+    @Test
+    void kf8_text_length_is_checked_against_fdst() throws Exception {
+        // PalmDOC Text Length covers only the HTML flow (4 bytes); the FDST record says the text ends at 6.
+        byte[] fdst = java.nio.ByteBuffer.allocate(28).put("FDST".getBytes()).putInt(12).putInt(2)
+                .putInt(0).putInt(4).putInt(4).putInt(6).array();
+        StructureNode root = MobiStructureLoader.build("book.azw3", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().fileVersion(8).textRecordCount(1).textLength(4).fdstRecord(2).build())
+                .record("htmlcs").record(fdst)
+                .build());
+
+        assertThat(titles(child(child(root, "KF8"), "Text Records (1)"))).containsExactly("Book Text", "Record 1 — Text");
+    }
+
+    @Test
+    void unknown_compression_is_explained_not_reported_as_error() throws Exception {
+        StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().textRecordCount(1).compression(3).build())
+                .record("data").build());
 
         StructureNode text = child(child(root, "MOBI 6"), "Text Records (1)");
         assertThat(titles(text)).containsExactly("Book Text", "Record 1 — Text");
-        assertThat(((EmptyContent) child(text, "Book Text").content()).message()).contains("HUFF/CDIC");
+        assertThat(((EmptyContent) child(text, "Book Text").content()).message()).isEqualTo("Unknown compression 3.");
         assertThat(titles(child(text, "Record 1 — Text"))).containsExactly("Record Layout", "Decompressed Text");
     }
 

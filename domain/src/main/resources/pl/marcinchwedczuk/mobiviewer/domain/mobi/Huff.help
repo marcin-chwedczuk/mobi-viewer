@@ -1,0 +1,45 @@
+Help texts for the HUFF record of HUFF/CDIC compression.
+
+## Identifier
+<p>Signature <code>HUFF</code>. The HUFF record is the record at the MOBI header's <i>Huffman Record Offset</i>,
+the CDIC records follow it.</p>
+
+## Header Length
+<p>Length of this header, always <code>24</code>.</p>
+
+## Cache Table Offset
+<p>Offset of the big-endian cache table, relative to the start of the record.</p>
+
+## Base Table Offset
+<p>Offset of the big-endian base table, relative to the start of the record.</p>
+
+## Cache Table Offset (LE)
+<p>Offset of the little-endian copy of the cache table. Readers use the big-endian tables.</p>
+
+## Base Table Offset (LE)
+<p>Offset of the little-endian copy of the base table. Readers use the big-endian tables.</p>
+
+## Cache Table
+<p>256 big-endian 32-bit entries, indexed by the next 8 bits of the compressed input:</p>
+<ul>
+<li>bits 0&ndash;4 &ndash; code length</li>
+<li>bit 7 &ndash; terminal: the code length is final. When clear, the code is longer and its length is
+found using the <i>Base Table</i></li>
+<li>bits 8&ndash;31 &ndash; the maximum code of that length, used to compute the phrase number</li>
+</ul>
+<p>Decoded in the <b>Cache Table</b> node.</p>
+
+## Base Table
+<p>64 big-endian 32-bit values: the minimum and maximum code for each code length from 1 to 32.
+A code has length <i>n</i> when it is not smaller than the minimum code of length <i>n</i>.
+The phrase number is <code>(max code - code) &gt;&gt; (32 - length)</code>.</p>
+<p>Decoded in the <b>Base Table</b> node.</p>
+
+## Cache Table (LE)
+<p>Little-endian copy of the <i>Cache Table</i>.</p>
+
+## Base Table (LE)
+<p>Little-endian copy of the <i>Base Table</i>.</p>
+
+## Unknown
+<p>Bytes not covered by the header or the tables.</p>

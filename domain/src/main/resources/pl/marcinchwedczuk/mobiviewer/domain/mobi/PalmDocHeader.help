@@ -14,7 +14,9 @@ stored in HUFF and CDIC records (see <i>Huffman Record Offset</i> in the MOBI he
 <p>Always zero.</p>
 
 ## Text Length
-<p>Length of the whole book text after decompression, in bytes (not characters).</p>
+<p>Length of the book text after decompression, in bytes (not characters).</p>
+<p>In KF8 this covers only the first flow, the HTML. The CSS and SVG flows are stored after it in the same
+text records; the FDST record gives the boundaries of all flows.</p>
 
 ## Text Record Count
 <p>Number of text records. They directly follow the header record:

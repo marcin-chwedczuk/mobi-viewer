@@ -27,9 +27,27 @@ public record BookText(List<Part> records, Optional<byte[]> text, List<String> p
         problems = List.copyOf(problems);
     }
 
-    static BookText read(PalmDatabase db, int firstRecord, int count, PalmDocHeader palmDoc, Optional<MobiHeader> mobi) {
-        long extraFlags = mobi.map(MobiHeader::extraDataFlags).orElse(0L);
-        Optional<String> unsupported = unsupported(palmDoc);
+    /** Decompresses the text data of one record. */
+    @FunctionalInterface
+    interface Decompressor {
+        byte[] decompress(ByteBuffer data) throws InvalidFileException;
+    }
+
+    /**
+     * The length the decompressed text must have.
+     *
+     * @param source where the length comes from, completes "the ... says"
+     */
+    record ExpectedLength(long bytes, String source) { }
+
+    /**
+     * @param expected     the length the decompressed text must have
+     * @param decompressor decompresses text data, used only when {@code unavailable} is empty
+     * @param unavailable  why the text cannot be decompressed (encryption, unsupported compression...)
+     */
+    static BookText read(PalmDatabase db, int firstRecord, int count, PalmDocHeader palmDoc, long extraFlags,
+                         ExpectedLength expected, Decompressor decompressor, Optional<String> unavailable) {
+        Optional<String> unsupported = unavailable;
 
         List<Part> parts = new ArrayList<>();
         List<String> problems = new ArrayList<>();
@@ -51,7 +69,7 @@ public record BookText(List<Part> records, Optional<byte[]> text, List<String> p
                     parts.add(new Part(index, Optional.of(layout), Optional.empty(), unsupported));
                     continue;
                 }
-                byte[] decompressed = decompress(layout.text(), palmDoc);
+                byte[] decompressed = decompressor.decompress(layout.text());
                 all.writeBytes(decompressed);
                 parts.add(new Part(index, Optional.of(layout), Optional.of(decompressed), Optional.empty()));
             } catch (InvalidFileException e) {
@@ -61,27 +79,14 @@ public record BookText(List<Part> records, Optional<byte[]> text, List<String> p
             }
         }
 
-        if (complete && all.size() != palmDoc.textLength()) {
-            problems.add("Decompressed text has %s bytes, the PalmDOC header says %s."
-                    .formatted(Formats.decimal(all.size()), Formats.decimal(palmDoc.textLength())));
+        if (complete && all.size() != expected.bytes()) {
+            problems.add("Decompressed text has %s bytes, the %s says %s."
+                    .formatted(Formats.decimal(all.size()), expected.source(), Formats.decimal(expected.bytes())));
         }
         return new BookText(parts, complete ? Optional.of(all.toByteArray()) : Optional.empty(), problems);
     }
 
-    /** Why the text cannot be decompressed (encryption, unsupported compression), if it cannot. */
-    static Optional<String> unsupported(PalmDocHeader palmDoc) {
-        if (palmDoc.encryption() != 0) {
-            return Optional.of("The text is encrypted (DRM) and cannot be shown.");
-        }
-        return switch (palmDoc.compression()) {
-            case PalmDocHeader.COMPRESSION_NONE, PalmDocHeader.COMPRESSION_PALMDOC -> Optional.empty();
-            case PalmDocHeader.COMPRESSION_HUFF_CDIC -> Optional.of("HUFF/CDIC decompression is not supported yet.");
-            default -> Optional.of("Unknown compression " + palmDoc.compression() + ".");
-        };
-    }
-
-    private static byte[] decompress(ByteBuffer data, PalmDocHeader palmDoc) throws InvalidFileException {
-        if (palmDoc.compression() == PalmDocHeader.COMPRESSION_PALMDOC) return PalmDocCompression.decompress(data);
+    static byte[] copy(ByteBuffer data) {
         byte[] copy = new byte[data.remaining()];
         data.get(data.position(), copy);
         return copy;

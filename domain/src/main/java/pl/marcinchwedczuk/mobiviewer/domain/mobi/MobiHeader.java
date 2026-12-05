@@ -22,7 +22,10 @@ import java.util.function.LongFunction;
  */
 public record MobiHeader(long headerLength, long fileVersion, long textEncoding, long exthFlags,
                          long fullNameOffset, long fullNameLength, long firstImageRecord, long extraDataFlags,
-                         List<Field> fields) {
+                         long huffmanRecordOffset, long huffmanRecordCount, long fdstRecord, List<Field> fields) {
+    /** Value of record index fields that point to no record. */
+    public static final long NO_RECORD = 0xFFFF_FFFFL;
+
     /** Offset of the MOBI header inside record 0. */
     public static final int OFFSET = PalmDocHeader.SIZE;
 
@@ -50,6 +53,8 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
         long headerLength, fileVersion, textEncoding, exthFlags, fullNameOffset, fullNameLength;
         long firstImageRecord = 0xFFFF_FFFFL;
         long extraDataFlags = 0;
+        long huffmanRecordOffset, huffmanRecordCount;
+        long fdstRecord = NO_RECORD;
     }
 
     @FunctionalInterface
@@ -93,7 +98,8 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
         }
 
         return new MobiHeader(v.headerLength, v.fileVersion, v.textEncoding, v.exthFlags,
-                v.fullNameOffset, v.fullNameLength, v.firstImageRecord, v.extraDataFlags, r.fields());
+                v.fullNameOffset, v.fullNameLength, v.firstImageRecord, v.extraDataFlags,
+                v.huffmanRecordOffset, v.huffmanRecordCount, v.fdstRecord, r.fields());
     }
 
     private static List<OptionalStep> steps(Values v, LongFunction<String> recordIndex) {
@@ -114,8 +120,8 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
         steps.add(u32("Output Language", Languages::describe));
         steps.add(u32("Min Version", Formats::decimal));
         steps.add(new OptionalStep(4, r -> v.firstImageRecord = r.u32("First Image Record", recordIndex)));
-        steps.add(u32("Huffman Record Offset", recordIndex));
-        steps.add(u32("Huffman Record Count", Formats::decimal));
+        steps.add(new OptionalStep(4, r -> v.huffmanRecordOffset = r.u32("Huffman Record Offset", recordIndex)));
+        steps.add(new OptionalStep(4, r -> v.huffmanRecordCount = r.u32("Huffman Record Count", Formats::decimal)));
         steps.add(u32("Huffman Table Offset", Formats::hex32));
         steps.add(u32("Huffman Table Length", Formats::decimal));
         steps.add(new OptionalStep(4, r -> v.exthFlags = r.u32("EXTH Flags", n -> Formats.flags32(n, EXTH_FLAGS))));
@@ -128,7 +134,7 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
         steps.add(bytes("Unknown 0xB8", 8));
         steps.add(new OptionalStep(8, r -> {
             if (v.fileVersion >= 8) {
-                r.u32("FDST Record", recordIndex);
+                v.fdstRecord = r.u32("FDST Record", recordIndex);
                 r.u32("FDST Count", Formats::decimal);
             } else {
                 r.u16("First Content Record", Formats::decimal);
