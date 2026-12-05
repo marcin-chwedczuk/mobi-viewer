@@ -1,0 +1,67 @@
+Help texts for PalmDB header fields, in mini HTML: <p> <br> <b> <i> <code> <ul> <li>.
+Each entry starts with "## <field name>", the name must match the name used by the parser.
+
+## Name
+<p>Database name: up to 31 characters followed by zero bytes, 32 bytes in total.</p>
+<p>Kindle tools usually store a shortened book title here, with spaces replaced by underscores.
+The full title is in the <b>MOBI header</b> (<i>Full Name</i>) and in EXTH record <code>503</code>.</p>
+
+## Attributes
+<p>Palm OS database flags. Usually <code>0</code> in e-books.</p>
+<ul>
+<li><code>0x0001</code> &ndash; resource database (PRC application)</li>
+<li><code>0x0002</code> &ndash; read only</li>
+<li><code>0x0004</code> &ndash; AppInfo block is dirty</li>
+<li><code>0x0008</code> &ndash; back up this database</li>
+<li><code>0x0010</code> &ndash; OK to install a newer version over this one</li>
+<li><code>0x0020</code> &ndash; reset the device after install</li>
+<li><code>0x0040</code> &ndash; do not allow copying to another device</li>
+</ul>
+
+## Version
+<p>Version of the database format, defined by the application. Usually <code>0</code>.</p>
+
+## Creation Date
+<p>Number of seconds since an epoch:</p>
+<ul>
+<li>highest bit <b>set</b>: since 1904-01-01 (the original Palm OS epoch, unsigned)</li>
+<li>highest bit <b>clear</b>: since 1970-01-01 (Unix epoch) &ndash; written by calibre and KindleGen</li>
+</ul>
+<p>Readers do not use these dates.</p>
+
+## Modification Date
+<p>Same format as <i>Creation Date</i>.</p>
+
+## Last Backup Date
+<p>Same format as <i>Creation Date</i>. Usually <code>0</code>.</p>
+
+## Modification Number
+<p>Palm OS sync counter. Usually <code>0</code>.</p>
+
+## App Info Offset
+<p>File offset of the optional AppInfo block. <code>0</code> when missing, which is always the case in MOBI files.</p>
+
+## Sort Info Offset
+<p>File offset of the optional SortInfo block. <code>0</code> when missing, which is always the case in MOBI files.</p>
+
+## Type
+<p>Together with <i>Creator</i> identifies the file format:</p>
+<ul>
+<li><code>BOOK</code> + <code>MOBI</code> &ndash; Mobipocket / Kindle book (<code>.mobi</code>, <code>.azw</code>, <code>.azw3</code>)</li>
+<li><code>TEXt</code> + <code>REAd</code> &ndash; PalmDOC text</li>
+</ul>
+
+## Creator
+<p>See <i>Type</i>.</p>
+
+## Unique ID Seed
+<p>Used by Palm OS to generate unique IDs for records. Typically <code>2 × record count - 1</code>,
+because record IDs are usually assigned as <code>0, 2, 4, ...</code>.</p>
+
+## Next Record List ID
+<p>Offset of a continuation of the record list. Only used in memory on the device, always <code>0</code> in files.</p>
+
+## Number of Records
+<p>Number of 8-byte entries in the record list that immediately follows this header.
+Each entry holds the record's file offset (4 bytes), attributes (1 byte) and unique ID (3 bytes).</p>
+<p>The list is followed by 2 gap bytes, traditionally zero, and then the data of record 0.</p>

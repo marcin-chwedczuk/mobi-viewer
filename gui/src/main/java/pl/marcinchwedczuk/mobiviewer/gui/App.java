@@ -3,7 +3,7 @@ package pl.marcinchwedczuk.mobiviewer.gui;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.stage.Stage;
-import pl.marcinchwedczuk.mobiviewer.gui.demo.DemoStructureLoader;
+import pl.marcinchwedczuk.mobiviewer.domain.mobi.MobiStructureLoader;
 import pl.marcinchwedczuk.mobiviewer.gui.mainwindow.MainWindow;
 import pl.marcinchwedczuk.mobiviewer.gui.mainwindow.MainWindowViewModel;
 import pl.marcinchwedczuk.mobiviewer.gui.mainwindow.UiService;
@@ -27,7 +27,7 @@ public class App extends Application {
         });
 
         var viewModel = new MainWindowViewModel(
-                new DemoStructureLoader(), backgroundExecutor, Platform::runLater, UiService::errorDialog);
+                new MobiStructureLoader(), backgroundExecutor, Platform::runLater, UiService::errorDialog);
         MainWindow.showOn(stage, viewModel);
 
         getParameters().getUnnamed().stream().findFirst()

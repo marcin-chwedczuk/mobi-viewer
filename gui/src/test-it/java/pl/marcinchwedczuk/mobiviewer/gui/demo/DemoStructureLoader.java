@@ -12,8 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Placeholder loader used until the real MOBI parser exists. Produces a fixed tree
- * that exercises every details view; only the "File Bytes" node shows real file data.
+ * Test loader producing a fixed tree that exercises every details view;
+ * only the "File Bytes" node shows real file data.
  */
 public final class DemoStructureLoader implements StructureLoader {
     private static final int MAX_PREVIEW_BYTES = 64 * 1024;

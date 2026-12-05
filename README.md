@@ -14,6 +14,12 @@
 ./mvnw javafx:run -pl gui
 ```
 
+### Sample e-books for tests
+Put `.mobi` / `.azw` / `.azw3` / `.prc` files into `samples/` (any subdirectory).
+The directory is git-ignored, because e-books are usually copyrighted.
+`SampleFilesTest` parses every sample and checks e.g. that all header fields have help texts;
+it is skipped when the directory is empty.
+
 ### How to rebuild `.css` files from `.scss`
 ```
 ./mvnw nl.geodienstencentrum.maven:sass-maven-plugin:update-stylesheets -pl gui

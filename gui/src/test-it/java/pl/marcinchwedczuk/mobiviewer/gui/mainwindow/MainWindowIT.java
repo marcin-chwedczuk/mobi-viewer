@@ -1,5 +1,6 @@
 package pl.marcinchwedczuk.mobiviewer.gui.mainwindow;
 
+import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
@@ -12,10 +13,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.testfx.api.FxRobot;
 import org.testfx.api.FxToolkit;
-import org.testfx.framework.junit5.ApplicationTest;
 import org.testfx.util.WaitForAsyncUtils;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureNode;
-import pl.marcinchwedczuk.mobiviewer.gui.App;
+import pl.marcinchwedczuk.mobiviewer.gui.demo.DemoStructureLoader;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -45,7 +45,13 @@ public class MainWindowIT {
     public void setup() throws Exception {
         bookFile = Files.write(tempDir.resolve("book.mobi"),
                 "Inwazja_jaszczurow\0\0\0\0BOOKMOBI".getBytes(StandardCharsets.US_ASCII));
-        ApplicationTest.launch(App.class, bookFile.toString());
+        FxToolkit.registerPrimaryStage();
+        FxToolkit.setupStage(stage -> {
+            var viewModel = new MainWindowViewModel(
+                    new DemoStructureLoader(), Runnable::run, Platform::runLater, (message, cause) -> { });
+            MainWindow.showOn(stage, viewModel);
+            viewModel.openFile(bookFile);
+        });
         WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, () -> tree().getRoot() != null);
         WaitForAsyncUtils.waitForFxEvents();
     }
