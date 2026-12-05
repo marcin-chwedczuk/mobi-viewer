@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.StackPane?>
+<StackPane fx:id="root" styleClass="empty-view" xmlns="http://javafx.com/javafx/" xmlns:fx="http://javafx.com/fxml/"
+           fx:controller="pl.marcinchwedczuk.mobiviewer.gui.detail.empty.EmptyView">
+    <Label fx:id="messageLabel" wrapText="true" styleClass="empty-message"/>
+</StackPane>

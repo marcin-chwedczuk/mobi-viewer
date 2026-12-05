@@ -1,13 +1,77 @@
 @import 'pl/marcinchwedczuk/mobiviewer/gui/Base';
 
-.mainWindow {
-    .vbox {
-        -fx-spacing: 20px;
-        -fx-alignment: center;
+// Single stylesheet for the whole scene; details views are part of the main window.
+
+// Not just .mono: a TableColumn's style class also lands on its header, which keeps the normal font.
+.table-cell.mono, .text-area.mono, .label.mono, .list-view.mono {
+    -fx-font-family: $mono-font;
+    -fx-font-size: $mono-size;
+}
+
+.main-window {
+    .detail-title {
+        -fx-font-size: 14px;
+        -fx-font-weight: bold;
+        -fx-padding: 6px 8px;
+        -fx-border-color: transparent transparent $pane-border transparent;
     }
 
-    .button {
-        // Variable imported from _Base.scss
-        -fx-text-fill: $example-variable;
+    .status-bar {
+        -fx-alignment: center-left;
+        -fx-spacing: 6px;
+        -fx-padding: 3px 8px;
+        -fx-border-color: $pane-border transparent transparent transparent;
     }
+
+    .loading-indicator {
+        -fx-pref-width: 14px;
+        -fx-pref-height: 14px;
+    }
+
+    .status-label, .info-label {
+        -fx-text-fill: $muted-text;
+    }
+}
+
+.empty-view .empty-message {
+    -fx-text-fill: $muted-text;
+    -fx-font-size: 14px;
+    -fx-padding: 20px;
+}
+
+.help-pane {
+    -fx-background-color: $help-background;
+
+    > .viewport {
+        -fx-background-color: $help-background;
+    }
+
+    .help-text {
+        -fx-padding: 8px 10px;
+        -fx-line-spacing: 2px;
+    }
+
+    .help-run {
+        -fx-font-size: 13px;
+    }
+
+    .bold { -fx-font-weight: bold; }
+    .italic { -fx-font-style: italic; }
+    .code { -fx-font-family: $mono-font; }
+}
+
+.hex-view {
+    .hex-header {
+        -fx-padding: 4px 0 4px 10px;   // aligned with list cell text
+        -fx-text-fill: $muted-text;
+        -fx-border-color: transparent transparent $pane-border transparent;
+    }
+
+    .hex-lines .list-cell {
+        -fx-padding: 1px 10px;
+    }
+}
+
+.image-scroll {
+    -fx-background: #e8e8e8;
 }

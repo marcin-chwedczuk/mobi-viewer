@@ -1,49 +1,160 @@
 package pl.marcinchwedczuk.mobiviewer.gui.mainwindow;
 
-import javafx.event.ActionEvent;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
-import javafx.fxml.Initializable;
 import javafx.scene.Scene;
+import javafx.scene.control.SplitPane;
+import javafx.scene.control.TreeCell;
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
 import javafx.scene.control.Label;
-import javafx.scene.control.TitledPane;
+import javafx.scene.control.ProgressIndicator;
+import javafx.scene.input.DragEvent;
+import javafx.scene.input.TransferMode;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.StackPane;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
-import pl.marcinchwedczuk.mobiviewer.domain.Util;
+import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureNode;
 
+import java.io.File;
 import java.io.IOException;
-import java.net.URL;
-import java.util.ResourceBundle;
+import java.io.UncheckedIOException;
+import java.util.List;
 
-public class MainWindow implements Initializable {
-    public static MainWindow showOn(Stage window) {
+/**
+ * Main window view. Contains no logic beyond wiring controls to {@link MainWindowViewModel}.
+ */
+public class MainWindow {
+    public static MainWindow showOn(Stage stage, MainWindowViewModel viewModel) {
+        FXMLLoader loader = new FXMLLoader(MainWindow.class.getResource("MainWindow.fxml"));
         try {
-            FXMLLoader loader = new FXMLLoader(MainWindow.class.getResource("MainWindow.fxml"));
-
-            Scene scene = new Scene(loader.load());
-            MainWindow controller = (MainWindow) loader.getController();
-
-            window.setTitle("Main Window");
-            window.setScene(scene);
-            window.setResizable(false);
-
-            window.show();
-
-            return controller;
+            loader.load();
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            throw new UncheckedIOException(e);
+        }
+        MainWindow view = loader.getController();
+        view.bind(viewModel, stage);
+
+        stage.setScene(new Scene(view.root));
+        stage.titleProperty().bind(viewModel.windowTitleProperty());
+        stage.setMinWidth(640);
+        stage.setMinHeight(400);
+        stage.show();
+        return view;
+    }
+
+    @FXML private BorderPane root;
+    @FXML private SplitPane mainSplit;
+    @FXML private TreeView<StructureNode> structureTree;
+    @FXML private Label detailTitleLabel;
+    @FXML private StackPane detailContainer;
+    @FXML private ProgressIndicator loadingIndicator;
+    @FXML private Label statusLabel;
+
+    private MainWindowViewModel viewModel;
+    private Stage stage;
+    private File lastDirectory;
+
+    @FXML
+    private void initialize() {
+        SplitPane.setResizableWithParent(structureTree, false);
+        structureTree.setCellFactory(tree -> new TreeCell<>() {
+            @Override
+            protected void updateItem(StructureNode node, boolean empty) {
+                super.updateItem(node, empty);
+                setText(empty || node == null ? null : node.title());
+            }
+        });
+
+        root.setOnDragOver(this::onDragOver);
+        root.setOnDragDropped(this::onDragDropped);
+    }
+
+    private void bind(MainWindowViewModel viewModel, Stage stage) {
+        this.viewModel = viewModel;
+        this.stage = stage;
+
+        DetailPane detailPane = new DetailPane(detailContainer);
+        viewModel.detailProperty().subscribe(detailPane::show);
+        detailTitleLabel.textProperty().bind(viewModel.detailTitleProperty());
+        statusLabel.textProperty().bind(viewModel.statusProperty());
+        loadingIndicator.visibleProperty().bind(viewModel.loadingProperty());
+        loadingIndicator.managedProperty().bind(viewModel.loadingProperty());
+
+        viewModel.rootProperty().subscribe(node -> structureTree.setRoot(node == null ? null : toTreeItem(node)));
+
+        // Selection: view -> view model, and view model -> view (e.g. root selected after load).
+        structureTree.getSelectionModel().selectedItemProperty().subscribe(item ->
+                viewModel.selectedNodeProperty().set(item == null ? null : item.getValue()));
+        viewModel.selectedNodeProperty().subscribe(this::selectInTree);
+    }
+
+    private static TreeItem<StructureNode> toTreeItem(StructureNode node) {
+        TreeItem<StructureNode> item = new TreeItem<>(node);
+        item.getChildren().setAll(node.children().stream().map(MainWindow::toTreeItem).toList());
+        return item;
+    }
+
+    private void selectInTree(StructureNode node) {
+        TreeItem<StructureNode> selected = structureTree.getSelectionModel().getSelectedItem();
+        if (selected != null && selected.getValue() == node) return;
+
+        TreeItem<StructureNode> item = node == null ? null : findItem(structureTree.getRoot(), node);
+        if (item == null) {
+            structureTree.getSelectionModel().clearSelection();
+            return;
+        }
+        for (TreeItem<StructureNode> p = item.getParent(); p != null; p = p.getParent()) p.setExpanded(true);
+        item.setExpanded(true);
+        structureTree.getSelectionModel().select(item);
+    }
+
+    private static TreeItem<StructureNode> findItem(TreeItem<StructureNode> item, StructureNode node) {
+        if (item == null) return null;
+        if (item.getValue() == node) return item;
+        for (TreeItem<StructureNode> child : item.getChildren()) {
+            TreeItem<StructureNode> found = findItem(child, node);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    @FXML
+    private void onOpen() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Open MOBI File");
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Kindle books (*.mobi, *.azw, *.azw3, *.prc)",
+                        "*.mobi", "*.azw", "*.azw3", "*.prc"),
+                new FileChooser.ExtensionFilter("All files", "*.*"));
+        if (lastDirectory != null && lastDirectory.isDirectory()) chooser.setInitialDirectory(lastDirectory);
+
+        File file = chooser.showOpenDialog(stage);
+        if (file != null) {
+            lastDirectory = file.getParentFile();
+            viewModel.openFile(file.toPath());
         }
     }
 
     @FXML
-    private Label label;
-
-    @Override
-    public void initialize(URL url, ResourceBundle resourceBundle) {
-        label.setText(Util.quote("Hello, world!"));
+    private void onQuit() {
+        Platform.exit();
     }
 
-    @FXML
-    private void clicked() {
-        label.setText("Clicked!!!");
+    private void onDragOver(DragEvent event) {
+        if (event.getDragboard().hasFiles() && event.getDragboard().getFiles().size() == 1) {
+            event.acceptTransferModes(TransferMode.COPY);
+        }
+        event.consume();
+    }
+
+    private void onDragDropped(DragEvent event) {
+        List<File> files = event.getDragboard().getFiles();
+        boolean accepted = files.size() == 1 && files.getFirst().isFile();
+        if (accepted) viewModel.openFile(files.getFirst().toPath());
+        event.setDropCompleted(accepted);
+        event.consume();
     }
 }

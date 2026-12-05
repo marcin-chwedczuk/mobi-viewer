@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.BorderPane?>
+<BorderPane fx:id="root" styleClass="code-view" xmlns="http://javafx.com/javafx/" xmlns:fx="http://javafx.com/fxml/"
+            fx:controller="pl.marcinchwedczuk.mobiviewer.gui.detail.code.CodeView">
+    <top>
+        <ToolBar>
+            <CheckBox fx:id="wrapCheckBox" text="Wrap lines"/>
+            <Separator/>
+            <Label fx:id="infoLabel" styleClass="info-label"/>
+        </ToolBar>
+    </top>
+    <center>
+        <TextArea fx:id="textArea" editable="false" styleClass="code-area,mono"/>
+    </center>
+</BorderPane>

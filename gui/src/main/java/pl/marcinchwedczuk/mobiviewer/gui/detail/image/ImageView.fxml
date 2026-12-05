@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.*?>
+<BorderPane fx:id="root" styleClass="image-view" xmlns="http://javafx.com/javafx/" xmlns:fx="http://javafx.com/fxml/"
+            fx:controller="pl.marcinchwedczuk.mobiviewer.gui.detail.image.ImageView">
+    <top>
+        <ToolBar>
+            <CheckBox fx:id="fitToWindowCheckBox" text="Fit to window"/>
+            <Separator/>
+            <Label fx:id="infoLabel" styleClass="info-label"/>
+        </ToolBar>
+    </top>
+    <center>
+        <ScrollPane fx:id="scrollPane" pannable="true" styleClass="image-scroll">
+            <StackPane fx:id="imageHolder">
+                <ImageView fx:id="imageView" preserveRatio="true" smooth="true"/>
+            </StackPane>
+        </ScrollPane>
+    </center>
+</BorderPane>

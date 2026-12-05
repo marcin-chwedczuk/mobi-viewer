@@ -1,0 +1,114 @@
+package pl.marcinchwedczuk.mobiviewer.gui.mainwindow;
+
+import javafx.beans.property.*;
+import pl.marcinchwedczuk.mobiviewer.gui.detail.DetailViewModel;
+import pl.marcinchwedczuk.mobiviewer.gui.detail.DetailViewModels;
+import pl.marcinchwedczuk.mobiviewer.gui.detail.empty.EmptyViewModel;
+import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureLoader;
+import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureNode;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
+
+public final class MainWindowViewModel {
+    static final String APP_NAME = "MOBI Viewer";
+    static final String NO_FILE_MESSAGE = "Open a MOBI file with File › Open… or drop it onto this window.";
+
+    private final StructureLoader loader;
+    private final Executor backgroundExecutor;
+    private final Executor uiExecutor;
+    private final ErrorReporter errorReporter;
+
+    private final ReadOnlyObjectWrapper<StructureNode> root = new ReadOnlyObjectWrapper<>(this, "root");
+    private final ObjectProperty<StructureNode> selectedNode = new SimpleObjectProperty<>(this, "selectedNode");
+    private final ReadOnlyObjectWrapper<DetailViewModel> detail =
+            new ReadOnlyObjectWrapper<>(this, "detail", new EmptyViewModel(NO_FILE_MESSAGE));
+    private final ReadOnlyStringWrapper detailTitle = new ReadOnlyStringWrapper(this, "detailTitle", "");
+    private final ReadOnlyStringWrapper windowTitle = new ReadOnlyStringWrapper(this, "windowTitle", APP_NAME);
+    private final ReadOnlyStringWrapper status = new ReadOnlyStringWrapper(this, "status", "No file opened");
+    private final ReadOnlyBooleanWrapper loading = new ReadOnlyBooleanWrapper(this, "loading", false);
+
+    /** Incremented on every open, so that a slow, outdated load cannot overwrite a newer one. */
+    private long loadGeneration = 0;
+    private String lastLoadedStatus = "No file opened";
+
+    /**
+     * @param backgroundExecutor runs file parsing
+     * @param uiExecutor         runs on the JavaFX application thread (e.g. {@code Platform::runLater})
+     */
+    public MainWindowViewModel(StructureLoader loader, Executor backgroundExecutor, Executor uiExecutor,
+                               ErrorReporter errorReporter) {
+        this.loader = Objects.requireNonNull(loader);
+        this.backgroundExecutor = Objects.requireNonNull(backgroundExecutor);
+        this.uiExecutor = Objects.requireNonNull(uiExecutor);
+        this.errorReporter = Objects.requireNonNull(errorReporter);
+
+        selectedNode.subscribe(node -> {
+            detail.set(node == null
+                    ? new EmptyViewModel(root.get() == null ? NO_FILE_MESSAGE : "Select an item on the left.")
+                    : DetailViewModels.forContent(node.content()));
+            detailTitle.set(node == null ? "" : node.title());
+        });
+    }
+
+    /** Must be called on the UI thread. */
+    public CompletableFuture<Void> openFile(Path file) {
+        long generation = ++loadGeneration;
+        loading.set(true);
+        status.set("Loading " + file.getFileName() + "…");
+
+        return CompletableFuture
+                .supplyAsync(() -> load(file), backgroundExecutor)
+                .handleAsync((loaded, error) -> {
+                    if (generation != loadGeneration) return null; // a newer file is being opened
+                    loading.set(false);
+                    if (error != null) {
+                        Throwable cause = unwrap(error);
+                        status.set(lastLoadedStatus);
+                        errorReporter.reportError("Cannot open " + file.getFileName() + ": " + cause.getMessage(), cause);
+                    } else {
+                        root.set(loaded.root());
+                        selectedNode.set(loaded.root());
+                        windowTitle.set(file.getFileName() + " — " + APP_NAME);
+                        status.set(loaded.status());
+                        lastLoadedStatus = loaded.status();
+                    }
+                    return null;
+                }, uiExecutor);
+    }
+
+    private record Loaded(StructureNode root, String status) { }
+
+    private Loaded load(Path file) {
+        try {
+            long size = Files.size(file);
+            StructureNode tree = loader.load(file);
+            return new Loaded(tree, "%s · %,d bytes".formatted(file.toAbsolutePath(), size));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Strips the wrappers added by {@link CompletableFuture} and {@link #load(Path)}. */
+    private static Throwable unwrap(Throwable error) {
+        while ((error instanceof CompletionException || error instanceof UncheckedIOException)
+                && error.getCause() != null) {
+            error = error.getCause();
+        }
+        return error;
+    }
+
+    public ReadOnlyObjectProperty<StructureNode> rootProperty() { return root.getReadOnlyProperty(); }
+    public ObjectProperty<StructureNode> selectedNodeProperty() { return selectedNode; }
+    public ReadOnlyObjectProperty<DetailViewModel> detailProperty() { return detail.getReadOnlyProperty(); }
+    public ReadOnlyStringProperty detailTitleProperty() { return detailTitle.getReadOnlyProperty(); }
+    public ReadOnlyStringProperty windowTitleProperty() { return windowTitle.getReadOnlyProperty(); }
+    public ReadOnlyStringProperty statusProperty() { return status.getReadOnlyProperty(); }
+    public ReadOnlyBooleanProperty loadingProperty() { return loading.getReadOnlyProperty(); }
+}

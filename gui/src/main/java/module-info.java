@@ -5,8 +5,13 @@ module pl.marcinchwedczuk.mobiviewer.gui {
     requires javafx.fxml;
 
     exports pl.marcinchwedczuk.mobiviewer.gui;
-    exports pl.marcinchwedczuk.mobiviewer.gui.mainwindow;
 
-    // Allow @FXML injection to private fields.
-    opens pl.marcinchwedczuk.mobiviewer.gui.mainwindow;
+    // FXML controllers: allow FXMLLoader to instantiate them and inject @FXML private fields.
+    opens pl.marcinchwedczuk.mobiviewer.gui.mainwindow to javafx.fxml;
+    opens pl.marcinchwedczuk.mobiviewer.gui.detail.empty to javafx.fxml;
+    opens pl.marcinchwedczuk.mobiviewer.gui.detail.header to javafx.fxml;
+    opens pl.marcinchwedczuk.mobiviewer.gui.detail.table to javafx.fxml;
+    opens pl.marcinchwedczuk.mobiviewer.gui.detail.image to javafx.fxml;
+    opens pl.marcinchwedczuk.mobiviewer.gui.detail.code to javafx.fxml;
+    opens pl.marcinchwedczuk.mobiviewer.gui.detail.hex to javafx.fxml;
 }

@@ -1,0 +1,128 @@
+package pl.marcinchwedczuk.mobiviewer.gui.mainwindow;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import pl.marcinchwedczuk.mobiviewer.domain.structure.*;
+import pl.marcinchwedczuk.mobiviewer.gui.detail.empty.EmptyViewModel;
+import pl.marcinchwedczuk.mobiviewer.gui.detail.header.HeaderViewModel;
+import pl.marcinchwedczuk.mobiviewer.gui.detail.hex.HexViewModel;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Executor;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class MainWindowViewModelTest {
+    private static final Executor SAME_THREAD = Runnable::run;
+
+    @TempDir Path tempDir;
+
+    private final List<String> errors = new ArrayList<>();
+
+    private static final StructureNode HEADER = StructureNode.leaf("Header", new HeaderContent(List.of(
+            new Field("Name", 0, ByteBuffer.wrap(new byte[] { 'A' }), "\"A\"", "<p>help</p>"))));
+    private static final StructureNode BYTES = StructureNode.leaf("Bytes", new BinaryContent(0, ByteBuffer.allocate(20)));
+    private static final StructureNode ROOT = StructureNode.group("book.mobi", List.of(HEADER, BYTES));
+
+    private MainWindowViewModel viewModel(StructureLoader loader, Executor background) {
+        return new MainWindowViewModel(loader, background, SAME_THREAD, (message, cause) -> errors.add(message));
+    }
+
+    private Path file(String name) throws IOException {
+        return Files.write(tempDir.resolve(name), new byte[1234]);
+    }
+
+    @Test
+    void initially_shows_open_file_hint() {
+        var vm = viewModel(file -> ROOT, SAME_THREAD);
+
+        assertThat(vm.rootProperty().get()).isNull();
+        assertThat(vm.windowTitleProperty().get()).isEqualTo("MOBI Viewer");
+        assertThat(vm.detailProperty().get())
+                .isInstanceOfSatisfying(EmptyViewModel.class, e -> assertThat(e.message()).contains("Open"));
+    }
+
+    @Test
+    void opening_file_loads_tree_and_selects_root() throws IOException {
+        var vm = viewModel(file -> ROOT, SAME_THREAD);
+
+        vm.openFile(file("book.mobi")).join();
+
+        assertThat(vm.rootProperty().get()).isSameAs(ROOT);
+        assertThat(vm.selectedNodeProperty().get()).isSameAs(ROOT);
+        assertThat(vm.detailTitleProperty().get()).isEqualTo("book.mobi");
+        assertThat(vm.windowTitleProperty().get()).isEqualTo("book.mobi — MOBI Viewer");
+        assertThat(vm.statusProperty().get()).endsWith("book.mobi · 1,234 bytes");
+        assertThat(vm.loadingProperty().get()).isFalse();
+        assertThat(errors).isEmpty();
+    }
+
+    @Test
+    void selecting_node_switches_detail_view_model() throws IOException {
+        var vm = viewModel(file -> ROOT, SAME_THREAD);
+        vm.openFile(file("book.mobi")).join();
+
+        vm.selectedNodeProperty().set(HEADER);
+        assertThat(vm.detailProperty().get()).isInstanceOf(HeaderViewModel.class);
+        assertThat(vm.detailTitleProperty().get()).isEqualTo("Header");
+
+        vm.selectedNodeProperty().set(BYTES);
+        assertThat(vm.detailProperty().get()).isInstanceOf(HexViewModel.class);
+    }
+
+    @Test
+    void shows_loading_state_while_parsing() throws IOException {
+        List<Runnable> pending = new ArrayList<>();
+        var vm = viewModel(file -> ROOT, pending::add);
+
+        var result = vm.openFile(file("book.mobi"));
+
+        assertThat(vm.loadingProperty().get()).isTrue();
+        assertThat(vm.statusProperty().get()).isEqualTo("Loading book.mobi…");
+
+        pending.forEach(Runnable::run);
+        result.join();
+        assertThat(vm.loadingProperty().get()).isFalse();
+    }
+
+    @Test
+    void failure_is_reported_and_previous_file_stays_open() throws IOException {
+        Path good = file("good.mobi");
+        var vm = viewModel(file -> {
+            if (file.equals(good)) return ROOT;
+            throw new IOException("Not a MOBI file");
+        }, SAME_THREAD);
+        vm.openFile(good).join();
+        String status = vm.statusProperty().get();
+
+        vm.openFile(file("bad.mobi")).join();
+
+        assertThat(errors).containsExactly("Cannot open bad.mobi: Not a MOBI file");
+        assertThat(vm.rootProperty().get()).isSameAs(ROOT);
+        assertThat(vm.statusProperty().get()).isEqualTo(status);
+        assertThat(vm.loadingProperty().get()).isFalse();
+    }
+
+    @Test
+    void outdated_load_result_is_ignored() throws IOException {
+        StructureNode first = StructureNode.group("first", List.of());
+        StructureNode second = StructureNode.group("second", List.of());
+        Path firstFile = file("first.mobi");
+        List<Runnable> pending = new ArrayList<>();
+        var vm = viewModel(file -> file.equals(firstFile) ? first : second, pending::add);
+
+        var firstResult = vm.openFile(firstFile);
+        var secondResult = vm.openFile(file("second.mobi"));
+        pending.reversed().forEach(Runnable::run); // second finishes first
+        secondResult.join();
+        firstResult.join();
+
+        assertThat(vm.rootProperty().get()).isSameAs(second);
+        assertThat(vm.loadingProperty().get()).isFalse();
+    }
+}

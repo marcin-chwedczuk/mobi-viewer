@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.text.TextFlow?>
+<SplitPane fx:id="root" orientation="VERTICAL" dividerPositions="0.7" styleClass="header-view" xmlns="http://javafx.com/javafx/" xmlns:fx="http://javafx.com/fxml/"
+           fx:controller="pl.marcinchwedczuk.mobiviewer.gui.detail.header.HeaderView">
+    <TableView fx:id="fieldsTable" styleClass="fields-table">
+        <columnResizePolicy><TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN"/></columnResizePolicy>
+        <columns>
+            <TableColumn fx:id="offsetColumn" text="Offset" prefWidth="90" minWidth="70" sortable="false" styleClass="mono"/>
+            <TableColumn fx:id="nameColumn" text="Field" prefWidth="200" sortable="false"/>
+            <TableColumn fx:id="valueColumn" text="Value" prefWidth="260" sortable="false"/>
+            <TableColumn fx:id="rawColumn" text="Raw" prefWidth="260" sortable="false" styleClass="mono"/>
+        </columns>
+        <placeholder><Label text="No fields"/></placeholder>
+    </TableView>
+    <ScrollPane fx:id="helpScroll" fitToWidth="true" styleClass="help-pane">
+        <TextFlow fx:id="helpFlow" styleClass="help-text"/>
+    </ScrollPane>
+</SplitPane>

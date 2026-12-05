@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<BorderPane fx:id="root" styleClass="hex-view" xmlns="http://javafx.com/javafx/" xmlns:fx="http://javafx.com/fxml/"
+            fx:controller="pl.marcinchwedczuk.mobiviewer.gui.detail.hex.HexView">
+    <top>
+        <VBox>
+            <ToolBar>
+                <Label fx:id="infoLabel" styleClass="info-label"/>
+            </ToolBar>
+            <Label fx:id="headerLabel" styleClass="hex-header,mono" maxWidth="Infinity"/>
+        </VBox>
+    </top>
+    <center>
+        <ListView fx:id="linesList" fixedCellSize="20" styleClass="hex-lines,mono"/>
+    </center>
+</BorderPane>
