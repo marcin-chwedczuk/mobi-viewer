@@ -1,0 +1,37 @@
+Help texts for PalmDOC header fields (first 16 bytes of record 0).
+
+## Compression
+<p>Compression used for the text records:</p>
+<ul>
+<li><code>1</code> &ndash; no compression</li>
+<li><code>2</code> &ndash; PalmDOC, a simple LZ77 variant</li>
+<li><code>17480</code> (<code>0x4448</code>, "DH") &ndash; HUFF/CDIC, Huffman coding with dictionaries
+stored in HUFF and CDIC records (see <i>Huffman Record Offset</i> in the MOBI header)</li>
+</ul>
+<p>Only the text records are compressed. Images and other resources are stored as they are.</p>
+
+## Unused
+<p>Always zero.</p>
+
+## Text Length
+<p>Length of the whole book text after decompression, in bytes (not characters).</p>
+
+## Text Record Count
+<p>Number of text records. They directly follow the header record:
+records <code>1</code> to <code>Text Record Count</code> (in KF8 sections counted from the KF8 header record).</p>
+
+## Text Record Size
+<p>Maximum size of a text record after decompression, always <code>4096</code>.
+Records may decompress to slightly more because of multibyte characters that cross record
+boundaries (see <i>Extra Record Data Flags</i> in the MOBI header).</p>
+
+## Encryption Type
+<ul>
+<li><code>0</code> &ndash; no encryption</li>
+<li><code>1</code> &ndash; old Mobipocket encryption</li>
+<li><code>2</code> &ndash; Mobipocket encryption (DRM), used by books bought in the Kindle store</li>
+</ul>
+<p>When the book is encrypted, the text records cannot be read without the key.</p>
+
+## Unknown
+<p>Usually <code>0</code>. In plain PalmDOC files bytes 12&ndash;15 hold the current reading position instead.</p>

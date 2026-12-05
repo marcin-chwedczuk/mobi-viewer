@@ -58,21 +58,52 @@ public final class Formats {
         return DATE_TIME.format(Instant.ofEpochSecond(seconds)) + " (Unix epoch)";
     }
 
+    /** Record numbers use {@code 0xFFFFFFFF} for "no such record". */
+    public static String recordIndex(long value) {
+        return value == 0xFFFF_FFFFL ? "none (0xFFFFFFFF)" : Long.toString(value);
+    }
+
+    /** E.g. {@code 2 (PalmDOC)}; unknown values are shown as {@code 7 (unknown)}. */
+    public static String named(long value, java.util.Map<Long, String> names) {
+        String name = names.get(value);
+        return value + " (" + (name != null ? name : "unknown") + ")";
+    }
+
+    /** Short description of bytes with unknown meaning. */
+    public static String unknownBytes(byte[] bytes) {
+        boolean zero = true, ff = true;
+        for (byte b : bytes) {
+            zero &= b == 0;
+            ff &= b == (byte) 0xFF;
+        }
+        if (bytes.length > 0 && zero) return "%d bytes, all 0x00".formatted(bytes.length);
+        if (bytes.length > 0 && ff) return "%d bytes, all 0xFF".formatted(bytes.length);
+        return "%d bytes".formatted(bytes.length);
+    }
+
     /** E.g. {@code 0x000A (Read only, Backup)}. */
     public static String flags16(int value, String... names) {
+        return flags(value, hex16(value), names);
+    }
+
+    public static String flags32(long value, String... names) {
+        return flags(value, hex32(value), names);
+    }
+
+    private static String flags(long value, String formattedValue, String... names) {
         StringBuilder sb = new StringBuilder();
-        int unknown = value;
+        long unknown = value;
         for (int bit = 0; bit < names.length; bit++) {
-            if ((value & (1 << bit)) != 0 && names[bit] != null) {
+            if ((value & (1L << bit)) != 0 && names[bit] != null) {
                 if (!sb.isEmpty()) sb.append(", ");
                 sb.append(names[bit]);
-                unknown &= ~(1 << bit);
+                unknown &= ~(1L << bit);
             }
         }
         if (unknown != 0) {
             if (!sb.isEmpty()) sb.append(", ");
-            sb.append("unknown ").append(hex16(unknown));
+            sb.append("unknown ").append(formattedValue.length() == 6 ? hex16(unknown) : hex32(unknown));
         }
-        return hex16(value) + (sb.isEmpty() ? "" : " (" + sb + ")");
+        return formattedValue + (sb.isEmpty() ? "" : " (" + sb + ")");
     }
 }

@@ -22,6 +22,7 @@ public final class FieldReader {
     private final HelpCatalog help;
     private final List<Field> fields = new ArrayList<>();
     private int position;
+    private int limit;
 
     /**
      * @param file          the whole file; absolute offsets are relative to its position 0
@@ -29,10 +30,26 @@ public final class FieldReader {
      * @param structureName used in error messages, e.g. "PalmDB header"
      */
     public FieldReader(ByteBuffer file, int start, String structureName, HelpCatalog help) {
+        this(file, start, file.limit(), structureName, help);
+    }
+
+    /** @param limit absolute offset where the structure ends; fields may not cross it */
+    public FieldReader(ByteBuffer file, int start, int limit, String structureName, HelpCatalog help) {
         this.file = file.duplicate().order(ByteOrder.BIG_ENDIAN);
         this.position = start;
         this.structureName = structureName;
         this.help = help;
+        limit(limit);
+    }
+
+    /** Changes where the structure ends, e.g. after reading its length field. Capped at the end of file. */
+    public void limit(int newLimit) {
+        this.limit = Math.min(newLimit, file.limit());
+    }
+
+    /** Bytes left before the limit. */
+    public int remaining() {
+        return Math.max(0, limit - position);
     }
 
     public int u8(String name, IntFunction<String> format) throws InvalidFileException {
@@ -74,8 +91,8 @@ public final class FieldReader {
     }
 
     private int advance(String name, int size) throws InvalidFileException {
-        if (position < 0 || (long) position + size > file.limit()) {
-            throw new InvalidFileException("Unexpected end of file while reading %s field \"%s\" at offset 0x%08X."
+        if (position < 0 || (long) position + size > limit) {
+            throw new InvalidFileException("Unexpected end of %s while reading field \"%s\" at offset 0x%08X."
                     .formatted(structureName, name, position));
         }
         int start = position;

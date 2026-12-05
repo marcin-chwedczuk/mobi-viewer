@@ -122,4 +122,7 @@ public final class PalmDatabase {
     }
 
     public long fileSize() { return file.limit(); }
+
+    /** Read-only view of the whole file, absolute offsets. */
+    public ByteBuffer file() { return file.duplicate(); }
 }
