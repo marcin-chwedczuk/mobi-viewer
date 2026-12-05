@@ -21,7 +21,8 @@ import java.util.function.LongFunction;
  * is shown as unknown bytes. The meaning of the fields at offset 0xC0 depends on the file version.
  */
 public record MobiHeader(long headerLength, long fileVersion, long textEncoding, long exthFlags,
-                         long fullNameOffset, long fullNameLength, long firstImageRecord, List<Field> fields) {
+                         long fullNameOffset, long fullNameLength, long firstImageRecord, long extraDataFlags,
+                         List<Field> fields) {
     /** Offset of the MOBI header inside record 0. */
     public static final int OFFSET = PalmDocHeader.SIZE;
 
@@ -48,6 +49,7 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
     private static final class Values {
         long headerLength, fileVersion, textEncoding, exthFlags, fullNameOffset, fullNameLength;
         long firstImageRecord = 0xFFFF_FFFFL;
+        long extraDataFlags = 0;
     }
 
     @FunctionalInterface
@@ -91,7 +93,7 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
         }
 
         return new MobiHeader(v.headerLength, v.fileVersion, v.textEncoding, v.exthFlags,
-                v.fullNameOffset, v.fullNameLength, v.firstImageRecord, r.fields());
+                v.fullNameOffset, v.fullNameLength, v.firstImageRecord, v.extraDataFlags, r.fields());
     }
 
     private static List<OptionalStep> steps(Values v, LongFunction<String> recordIndex) {
@@ -142,7 +144,8 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
         steps.add(u32("SRCS Record", recordIndex));
         steps.add(u32("SRCS Count", Formats::decimal));
         steps.add(bytes("Unknown 0xE8", 8));
-        steps.add(u32("Extra Record Data Flags", n -> Formats.flags32(n, EXTRA_DATA_FLAGS)));
+        steps.add(new OptionalStep(4, r -> v.extraDataFlags =
+                r.u32("Extra Record Data Flags", n -> Formats.flags32(n, EXTRA_DATA_FLAGS))));
         steps.add(u32("NCX Index", recordIndex));
         steps.add(new OptionalStep(16, r -> {
             if (v.fileVersion >= 8) {

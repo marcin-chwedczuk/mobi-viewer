@@ -8,6 +8,8 @@ import pl.marcinchwedczuk.mobiviewer.domain.structure.*;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -149,11 +151,7 @@ public final class MobiStructureLoader implements StructureLoader {
             children.add(headerRecordNode(db));
 
             int textCount = textRecordCount();
-            if (textCount > 0) {
-                List<StructureNode> text = new ArrayList<>();
-                for (int i = start + 1; i <= start + textCount; i++) text.add(recordNode(db, i, labels[i]));
-                children.add(StructureNode.group("Text Records (%,d)".formatted(textCount), text));
-            }
+            if (textCount > 0) children.add(textRecordsNode(db, textCount, labels));
 
             List<StructureNode> images = new ArrayList<>();
             List<StructureNode> others = new ArrayList<>();
@@ -164,6 +162,49 @@ public final class MobiStructureLoader implements StructureLoader {
             children.addAll(others);
 
             return StructureNode.group(title(), children);
+        }
+
+        private StructureNode textRecordsNode(PalmDatabase db, int textCount, String[] labels) {
+            BookText bookText = BookText.read(db, start + 1, textCount, palmDoc.orElseThrow(), mobi);
+            Charset charset = TextEncoding.charset(mobi.map(MobiHeader::textEncoding).orElse(MobiHeader.ENCODING_CP1252));
+            Optional<String> unsupported = BookText.unsupported(palmDoc.get());
+
+            List<StructureNode> children = new ArrayList<>();
+            NodeContent text = bookText.text()
+                    .<NodeContent>map(bytes -> new TextContent(new String(bytes, charset), TextLanguage.HTML))
+                    .orElseGet(() -> new EmptyContent(unsupported.orElse(
+                            "The book text is not available, some text records could not be decompressed.")));
+            children.add(StructureNode.leaf("Book Text", text));
+            for (String problem : bookText.problems()) children.add(StructureNode.leaf("Error", new EmptyContent(problem)));
+
+            for (BookText.Part part : bookText.records()) {
+                StructureNode raw = recordNode(db, part.index(), labels[part.index()]);
+                List<StructureNode> parts = new ArrayList<>();
+                part.layout().ifPresent(l -> parts.add(StructureNode.leaf("Record Layout", new HeaderContent(l.fields()))));
+                part.decompressed().ifPresent(bytes -> parts.add(StructureNode.leaf("Decompressed Text",
+                        new TextContent(recordText(bytes, part.layout().orElseThrow(), charset), TextLanguage.HTML))));
+                part.problem().ifPresent(p -> parts.add(unsupported.isPresent() && part.layout().isPresent()
+                        ? StructureNode.leaf("Decompressed Text", new EmptyContent(p))
+                        : StructureNode.leaf("Error", new EmptyContent(p))));
+                children.add(new StructureNode(raw.title(), raw.content(), parts));
+            }
+            return StructureNode.group("Text Records (%,d)".formatted(textCount), children);
+        }
+
+        /**
+         * Text of a single record. For UTF-8 the record is decoded together with its multibyte overlap,
+         * and continuation bytes at its start (the end of a character from the previous record) are skipped,
+         * so the record shows no broken characters at its edges.
+         */
+        private static String recordText(byte[] decompressed, TextRecord layout, Charset charset) {
+            if (!charset.equals(StandardCharsets.UTF_8)) return new String(decompressed, charset);
+            int skip = 0;
+            while (skip < decompressed.length && skip < 3 && (decompressed[skip] & 0xC0) == 0x80) skip++;
+            ByteBuffer overlap = layout.multibyteOverlap();
+            byte[] bytes = new byte[decompressed.length - skip + overlap.remaining()];
+            System.arraycopy(decompressed, skip, bytes, 0, decompressed.length - skip);
+            overlap.get(overlap.position(), bytes, decompressed.length - skip, overlap.remaining());
+            return new String(bytes, charset);
         }
 
         private StructureNode headerRecordNode(PalmDatabase db) {

@@ -22,8 +22,8 @@ class MobiStructureLoaderTest {
     @Test
     void single_mobi6_section() throws Exception {
         StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()
-                .record(new HeaderRecordBuilder().textRecordCount(2).build())
-                .record("text 1").record("text 2")
+                .record(new HeaderRecordBuilder().textRecordCount(2).textLength(6).build())
+                .record("text ").record("1") // ASCII letters are PalmDOC literals
                 .record(JPEG).record(JPEG)
                 .record("FLIS\0\0\0\u0008")
                 .build());
@@ -36,7 +36,10 @@ class MobiStructureLoaderTest {
         StructureNode headerRecord = child(section, "Record 0");
         assertThat(headerRecord.content()).isInstanceOf(BinaryContent.class);
         assertThat(titles(headerRecord)).containsExactly("PalmDOC Header", "MOBI Header");
-        assertThat(titles(child(section, "Text Records (2)"))).containsExactly("Record 1 — Text", "Record 2 — Text");
+        StructureNode text = child(section, "Text Records (2)");
+        assertThat(titles(text)).containsExactly("Book Text", "Record 1 — Text", "Record 2 — Text");
+        assertThat(((TextContent) child(text, "Book Text").content()).text()).isEqualTo("text 1");
+        assertThat(titles(child(text, "Record 1 — Text"))).containsExactly("Record Layout", "Decompressed Text");
         assertThat(titles(child(section, "Images (2)"))).containsExactly("Record 3 — JPEG", "Record 4 — JPEG");
 
         TableContent list = (TableContent) child(root, "Record List (6)").content();
@@ -47,7 +50,7 @@ class MobiStructureLoaderTest {
     @Test
     void record0_shows_exth_and_full_name_and_cover_is_marked() throws Exception {
         StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()
-                .record(new HeaderRecordBuilder().textRecordCount(1).firstImageRecord(2)
+                .record(new HeaderRecordBuilder().textRecordCount(1).textLength(4).firstImageRecord(2)
                         .exth(100, "Author").exthInt(201, 1).exthInt(202, 0)
                         .fullName("Title", 16).build())
                 .record("text")
@@ -64,10 +67,10 @@ class MobiStructureLoaderTest {
     @Test
     void joint_mobi6_and_kf8_sections() throws Exception {
         StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()
-                .record(new HeaderRecordBuilder().fileVersion(6).textRecordCount(1).build())
+                .record(new HeaderRecordBuilder().fileVersion(6).textRecordCount(1).textLength(4).build())
                 .record("text")
                 .record("BOUNDARY")
-                .record(new HeaderRecordBuilder().fileVersion(8).textRecordCount(2).build())
+                .record(new HeaderRecordBuilder().fileVersion(8).textRecordCount(2).textLength(20).build())
                 .record("kf8 text 1").record("kf8 text 2")
                 .record(new byte[] { (byte) 0xE9, (byte) 0x8E, 0x0D, 0x0A })
                 .build());
@@ -77,7 +80,33 @@ class MobiStructureLoaderTest {
         assertThat(titles(child(root, "KF8")))
                 .containsExactly("Record 3", "Text Records (2)", "Record 6 — EOF");
         assertThat(titles(child(child(root, "KF8"), "Text Records (2)")))
-                .containsExactly("Record 4 — Text", "Record 5 — Text");
+                .containsExactly("Book Text", "Record 4 — Text", "Record 5 — Text");
+    }
+
+    @Test
+    void text_length_mismatch_is_reported() throws Exception {
+        StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().textRecordCount(1).textLength(100).build())
+                .record("text").build());
+
+        StructureNode text = child(child(root, "MOBI 6"), "Text Records (1)");
+        assertThat(titles(text)).containsExactly("Book Text", "Error", "Record 1 — Text");
+        assertThat(((EmptyContent) child(text, "Error").content()).message())
+                .isEqualTo("Decompressed text has 4 bytes, the PalmDOC header says 100.");
+    }
+
+    @Test
+    void unsupported_compression_is_explained_not_reported_as_error() throws Exception {
+        byte[] header = new HeaderRecordBuilder().textRecordCount(1).build();
+        java.nio.ByteBuffer.wrap(header).putShort(0, (short) PalmDocHeader.COMPRESSION_HUFF_CDIC);
+
+        StructureNode root = MobiStructureLoader.build("book.azw3", new PalmDbBuilder()
+                .record(header).record("data").build());
+
+        StructureNode text = child(child(root, "MOBI 6"), "Text Records (1)");
+        assertThat(titles(text)).containsExactly("Book Text", "Record 1 — Text");
+        assertThat(((EmptyContent) child(text, "Book Text").content()).message()).contains("HUFF/CDIC");
+        assertThat(titles(child(text, "Record 1 — Text"))).containsExactly("Record Layout", "Decompressed Text");
     }
 
     @Test

@@ -1,0 +1,29 @@
+Help texts for the layout of text records.
+
+## Text Data
+<p>A part of the book text, compressed as declared by the PalmDOC header's <i>Compression</i> field.
+After decompression a record holds up to 4096 bytes of text (see <i>Text Record Size</i>).</p>
+<p>The decompressed text is shown in the <b>Decompressed Text</b> node below this record,
+the whole book in the <b>Book Text</b> node of the text records group.</p>
+
+## Multibyte Overlap
+<p>Present when bit 0 of the MOBI header's <i>Extra Record Data Flags</i> is set.</p>
+<p>When a UTF-8 character is split between this record and the next one, the bytes that complete it
+are stored here &ndash; a copy of the bytes the next record starts with. The last byte of the entry
+holds the number of those bytes in its 2 lowest bits (<code>00</code> = no overlap bytes).</p>
+<p>This lets a record be decoded on its own (the viewer does that in <b>Decompressed Text</b>).
+When joining records into the whole text, readers drop this entry.</p>
+
+## TBS Indexing Data
+<p>Present when bit 1 of the MOBI header's <i>Extra Record Data Flags</i> is set.</p>
+<p>Trailing byte sequence (TBS): tells which table-of-contents (NCX) entries start or continue in this record,
+so the reader can navigate without reading the whole index. The entry ends with its own size,
+stored backwards as a variable-width integer.</p>
+
+## Uncrossable Breaks
+<p>Present when bit 2 of the MOBI header's <i>Extra Record Data Flags</i> is set.
+Marks positions in the text where a page must not be broken. The entry ends with its own size.</p>
+
+## Trailing Entry
+<p>Trailing entry for an <i>Extra Record Data Flags</i> bit with unknown meaning. The entry ends with its own size,
+stored backwards as a variable-width integer.</p>

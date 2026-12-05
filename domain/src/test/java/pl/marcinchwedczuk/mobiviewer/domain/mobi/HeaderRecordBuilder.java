@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
  */
 final class HeaderRecordBuilder {
     private int textRecordCount = 1;
+    private Integer textLength;
     private int fileVersion = 6;
     private int mobiHeaderLength = 0x108;
     private boolean withMobiHeader = true;
@@ -21,6 +22,7 @@ final class HeaderRecordBuilder {
     private int paddingAfterName = 0;
 
     HeaderRecordBuilder textRecordCount(int count) { this.textRecordCount = count; return this; }
+    HeaderRecordBuilder textLength(int length) { this.textLength = length; return this; }
     HeaderRecordBuilder fileVersion(int version) { this.fileVersion = version; return this; }
     HeaderRecordBuilder mobiHeaderLength(int length) { this.mobiHeaderLength = length; return this; }
     HeaderRecordBuilder withoutMobiHeader() { this.withMobiHeader = false; return this; }
@@ -51,7 +53,7 @@ final class HeaderRecordBuilder {
         var out = new ByteArrayOutputStream();
         ByteBuffer head = ByteBuffer.allocate(16 + (withMobiHeader ? mobiHeaderLength : 0));
         head.putShort(0, (short) 2);                      // PalmDOC compression
-        head.putInt(4, textRecordCount * 4096);           // text length
+        head.putInt(4, textLength != null ? textLength : textRecordCount * 4096);
         head.putShort(8, (short) textRecordCount);
         head.putShort(10, (short) 4096);
         if (withMobiHeader) {
