@@ -260,4 +260,59 @@ class MobiStructureLoaderTest {
         assertThat(((EmptyContent) child(header, "Error").content()).message())
                 .endsWith("NCX Index points to record 7, outside of the book part.");
     }
+
+    @Test
+    void image_and_small_records_have_details() throws Exception {
+        StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().textRecordCount(1).textLength(4).build())
+                .record("text")
+                .record(JPEG)
+                .record(OtherRecordsTest.FLIS)
+                .record(new byte[] { (byte) 0xE9, (byte) 0x8E, 0x0D, 0x0A })
+                .build());
+
+        StructureNode section = child(root, "MOBI 6");
+        StructureNode image = child(child(section, "Images (1)"), "Record 2 — JPEG");
+        assertThat(titles(image)).containsExactly("Image");
+        assertThat(((ImageContent) child(image, "Image").content()).format()).isEqualTo(ImageFormat.JPEG);
+        assertThat(titles(child(section, "Record 3 — FLIS"))).containsExactly("Record Layout");
+        assertThat(titles(child(section, "Record 4 — EOF"))).containsExactly("Record Layout");
+    }
+
+    @Test
+    void fdst_shows_the_text_of_each_flow() throws Exception {
+        StructureNode root = MobiStructureLoader.build("book.azw3", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().fileVersion(8).textRecordCount(1).textLength(4).fdstRecord(2).build())
+                .record("<p>xp {}") // flow 0 "<p>x", flow 1 "p {}"
+                .record(OtherRecordsTest.fdst(0, 4, 4, 8))
+                .build());
+
+        StructureNode fdst = child(child(root, "KF8"), "Record 2 — FDST");
+        assertThat(titles(fdst)).containsExactly("Record Layout", "Flow 0 — HTML", "Flow 1 — CSS");
+        assertThat(((TextContent) child(fdst, "Flow 1 — CSS").content()).text()).isEqualTo("p {}");
+    }
+
+    @Test
+    void broken_small_record_shows_error() throws Exception {
+        byte[] fdst = OtherRecordsTest.fdst(10, 5);
+        StructureNode root = MobiStructureLoader.build("book.azw3", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().fileVersion(8).textRecordCount(1).textLength(4).build())
+                .record("text").record(fdst)
+                .build());
+
+        assertThat(titles(child(child(root, "KF8"), "Record 2 — FDST"))).containsExactly("Error");
+    }
+
+    @Test
+    void boundary_record_has_its_marker() throws Exception {
+        StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().fileVersion(6).textRecordCount(1).textLength(4).build())
+                .record("text")
+                .record("BOUNDARY")
+                .record(new HeaderRecordBuilder().fileVersion(8).textRecordCount(1).textLength(4).build())
+                .record("text")
+                .build());
+
+        assertThat(titles(child(root, "Record 2 — BOUNDARY"))).containsExactly("Record Layout");
+    }
 }

@@ -1,0 +1,11 @@
+Help texts for DATP records.
+
+## Identifier
+<p>Signature <code>DATP</code>. An undocumented KF8 record; the MOBI header's <i>DATP Record</i> field
+points to one of them. Its purpose is unknown and readers ignore it.</p>
+
+## Unknown 0x04
+<p>Unknown. Values <code>12</code> and <code>13</code> are seen in known books.</p>
+
+## Data
+<p>Undocumented data.</p>

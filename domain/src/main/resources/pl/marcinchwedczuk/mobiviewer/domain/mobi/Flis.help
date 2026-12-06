@@ -1,0 +1,10 @@
+Help texts for FLIS records.
+
+## Identifier
+<p>Signature <code>FLIS</code>. The MOBI header's <i>FLIS Record</i> field points to this record.</p>
+
+## Unknown
+<p>Meaning unknown. All known books contain the same 36-byte FLIS record:
+<code>8</code>, <code>0x00410000</code>, <code>0</code>, <code>0xFFFFFFFF</code>, <code>0x00010003</code>,
+<code>3</code>, <code>1</code>, <code>0xFFFFFFFF</code> after the signature. Tools copy it unchanged;
+readers ignore it.</p>

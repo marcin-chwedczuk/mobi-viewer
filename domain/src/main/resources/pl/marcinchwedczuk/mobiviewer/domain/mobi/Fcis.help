@@ -1,0 +1,24 @@
+Help texts for FCIS records.
+
+## Identifier
+<p>Signature <code>FCIS</code>. The MOBI header's <i>FCIS Record</i> field points to this record.</p>
+
+## Unknown 0x04
+<p>Unknown, <code>20</code> (<code>0x14</code>) in all known books.</p>
+
+## Unknown 0x08
+<p>Unknown, <code>16</code> (<code>0x10</code>) in all known books.</p>
+
+## Unknown 0x0C
+<p>Unknown. <code>1</code> in 44-byte FCIS records and <code>2</code> in 52-byte ones, which have one more
+8-byte group after the text length; perhaps the number of those groups.</p>
+
+## Unknown 0x10
+<p>Unknown, <code>0</code> in all known books.</p>
+
+## Text Length
+<p>Length of the decompressed text, the same as the PalmDOC header's <i>Text Length</i> in all known
+books (in KF8 the length of the first flow only).</p>
+
+## Unknown
+<p>Meaning unknown. Constant values written by the tools that create MOBI files.</p>

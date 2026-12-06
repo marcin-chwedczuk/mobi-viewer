@@ -1,0 +1,23 @@
+Help texts for FDST records.
+
+## Identifier
+<p>Signature <code>FDST</code>. The KF8 MOBI header's <i>FDST Record</i> field points to this record.</p>
+
+## Flow Table Offset
+<p>Offset of the flow table from the start of the record, <code>12</code>.</p>
+
+## Flow Count
+<p>Number of flows. The decompressed book text is divided into flows: flow 0 is the HTML of the book,
+the following flows are CSS stylesheets and SVG images. The HTML refers to them as
+<code>kindle:flow:0001?mime=text/css</code>.</p>
+
+## Flow
+<p>Start and end offsets of a flow in the decompressed book text. Flows follow each other without
+gaps; the end of the last flow is the length of the whole text.</p>
+<p>The text of each flow is shown in the <b>Flow</b> nodes of this record.</p>
+
+## Unknown
+<p>Bytes between the header and the flow table.</p>
+
+## Padding
+<p>Zero bytes after the flow table.</p>

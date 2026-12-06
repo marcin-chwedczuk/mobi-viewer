@@ -56,7 +56,7 @@ public final class MobiStructureLoader implements StructureLoader {
         children.add(StructureNode.leaf("PalmDB Header", new HeaderContent(db.headerFields())));
         children.add(StructureNode.leaf("Record List (%,d)".formatted(count), recordList(db, labels)));
         for (int i = 0; i < sections.size(); i++) {
-            if (i == 1) children.add(recordNode(db, boundary, labels[boundary]));
+            if (i == 1) children.add(detailedRecordNode(db, boundary, labels[boundary], kinds[boundary], RecordDetails.Context.NONE));
             children.add(sections.get(i).toNode(db, kinds, labels));
         }
         return StructureNode.group(fileName, children);
@@ -185,7 +185,14 @@ public final class MobiStructureLoader implements StructureLoader {
             Optional<HuffCdicDictionary> dictionary = mobi.flatMap(m -> HuffCdicDictionary.read(db, m, start, end));
 
             int textCount = textRecordCount();
-            if (textCount > 0) children.add(textRecordsNode(db, textCount, labels, dictionary));
+            Charset charset = TextEncoding.charset(mobi.map(MobiHeader::textEncoding).orElse(MobiHeader.ENCODING_CP1252));
+            Optional<String> unsupported = textCount > 0 ? unavailable(dictionary) : Optional.empty();
+            Optional<BookText> bookText = textCount == 0 ? Optional.empty() : Optional.of(BookText.read(
+                    db, start + 1, textCount, palmDoc.orElseThrow(), mobi.map(MobiHeader::extraDataFlags).orElse(0L),
+                    expectedTextLength(db), decompressor(dictionary), unsupported));
+            bookText.ifPresent(t -> children.add(textRecordsNode(db, textCount, labels, t, unsupported, charset)));
+            var context = new RecordDetails.Context(palmDoc.map(PalmDocHeader::textLength).orElse(-1L),
+                    bookText.flatMap(BookText::text), charset);
 
             List<StructureNode> images = new ArrayList<>();
             List<StructureNode> others = new ArrayList<>();
@@ -193,7 +200,7 @@ public final class MobiStructureLoader implements StructureLoader {
                 if (dictionary.isPresent() && dictionary.get().contains(i)) continue;
                 int record = i;
                 if (indexes.stream().anyMatch(index -> index.contains(record))) continue;
-                (IMAGES.contains(kinds[i]) ? images : others).add(recordNode(db, i, labels[i]));
+                (IMAGES.contains(kinds[i]) ? images : others).add(detailedRecordNode(db, i, labels[i], kinds[i], context));
             }
             dictionary.ifPresent(d -> children.add(dictionaryNode(db, d, labels)));
             indexes.forEach(index -> children.add(indexNode(db, index, labels)));
@@ -213,14 +220,15 @@ public final class MobiStructureLoader implements StructureLoader {
                 return palmDocLength;
             }
             long index = start + mobi.get().fdstRecord();
-            if (index >= end) return palmDocLength;
-            ByteBuffer fdst = db.recordData((int) index);
-            if (fdst.remaining() < 20 || fdst.getInt(fdst.position()) != 0x46445354 /* FDST */) return palmDocLength;
-            long count = Integer.toUnsignedLong(fdst.getInt(fdst.position() + 8));
-            long lastEnd = 12 + 8 * (count - 1) + 4;
-            if (count == 0 || lastEnd + 4 > fdst.remaining()) return palmDocLength;
-            return new BookText.ExpectedLength(
-                    Integer.toUnsignedLong(fdst.getInt(fdst.position() + (int) lastEnd)), "FDST record");
+            if (index >= end || db.records().get((int) index).problem().isPresent()) return palmDocLength;
+            RecordEntry entry = db.records().get((int) index);
+            try {
+                FdstRecord fdst = FdstRecord.parse(db.file(), (int) entry.offset(), (int) (entry.offset() + entry.size()));
+                if (fdst.flows().isEmpty()) return palmDocLength;
+                return new BookText.ExpectedLength(fdst.flows().getLast().end(), "FDST record");
+            } catch (InvalidFileException e) {
+                return palmDocLength; // reported in the FDST record's node
+            }
         }
 
         /** Why the text cannot be decompressed, if it cannot. */
@@ -246,13 +254,8 @@ public final class MobiStructureLoader implements StructureLoader {
             };
         }
 
-        private StructureNode textRecordsNode(PalmDatabase db, int textCount, String[] labels,
-                                              Optional<HuffCdicDictionary> dictionary) {
-            Optional<String> unsupported = unavailable(dictionary);
-            BookText bookText = BookText.read(db, start + 1, textCount, palmDoc.orElseThrow(),
-                    mobi.map(MobiHeader::extraDataFlags).orElse(0L), expectedTextLength(db),
-                    decompressor(dictionary), unsupported);
-            Charset charset = TextEncoding.charset(mobi.map(MobiHeader::textEncoding).orElse(MobiHeader.ENCODING_CP1252));
+        private StructureNode textRecordsNode(PalmDatabase db, int textCount, String[] labels, BookText bookText,
+                                              Optional<String> unsupported, Charset charset) {
 
             List<StructureNode> children = new ArrayList<>();
             NodeContent text = bookText.text()
@@ -356,6 +359,13 @@ public final class MobiStructureLoader implements StructureLoader {
                 ? new EmptyContent("Record %d has an invalid offset (%s).".formatted(index, e.problem().get()))
                 : new BinaryContent(e.offset(), db.recordData(index));
         return StructureNode.leaf(title, content);
+    }
+
+    /** A record with the children that show its layout and decoded content. */
+    private static StructureNode detailedRecordNode(PalmDatabase db, int index, String label, RecordKind kind,
+                                                    RecordDetails.Context context) {
+        StructureNode raw = recordNode(db, index, label);
+        return new StructureNode(raw.title(), raw.content(), RecordDetails.children(db, index, kind, context));
     }
 
     private static TableContent recordList(PalmDatabase db, String[] labels) {

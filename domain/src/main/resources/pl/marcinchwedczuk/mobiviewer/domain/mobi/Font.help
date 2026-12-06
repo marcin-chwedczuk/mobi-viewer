@@ -1,0 +1,31 @@
+Help texts for FONT records.
+
+## Identifier
+<p>Signature <code>FONT</code>. A KF8 record with an embedded font, referred to from the CSS as
+<code>kindle:embed:NNNN</code>.</p>
+
+## Decoded Size
+<p>Size of the font file after removing the obfuscation and decompressing.</p>
+
+## Flags
+<p>Bit 0: the data is zlib compressed. Bit 1: the beginning of the data is obfuscated with the XOR key.</p>
+
+## Data Offset
+<p>Offset of the font data from the start of the record. The data runs to the end of the record.</p>
+
+## XOR Key Length
+<p>Length of the XOR key.</p>
+
+## XOR Key Offset
+<p>Offset of the XOR key from the start of the record.</p>
+
+## Unknown
+<p>Bytes not covered by the header, the key or the data.</p>
+
+## XOR Key
+<p>Key for the obfuscation: the first 1040 bytes of the data are XORed with the key, repeated.
+This is done before decompressing.</p>
+
+## Font Data
+<p>The font file, obfuscated and compressed as given by <i>Flags</i>. The decoded font is shown in the
+<b>Decoded Font</b> node.</p>

@@ -1,0 +1,27 @@
+Help texts for RESC records.
+
+## Identifier
+<p>Signature <code>RESC</code>. A KF8 record with a fragment of the book's original OPF file:
+metadata and the spine (the reading order of the parts of the book).</p>
+
+## Header Length
+<p>Length of the header, <code>16</code>; the parameters follow it.</p>
+
+## Unknown 0x08
+<p>Unknown, <code>1</code> in known books.</p>
+
+## Parameters Length
+<p>Length of the parameters that follow the header.</p>
+
+## Unknown
+<p>Header bytes after the known fields.</p>
+
+## Parameters
+<p>Parameters in URL query form, e.g. <code>size=682&amp;version=1&amp;type=1</code>. Their meaning is
+not documented; <code>size</code> is not the length of the XML.</p>
+
+## Resources XML
+<p>The OPF fragment, up to the first zero byte. Shown in the <b>Resources XML</b> node.</p>
+
+## Padding
+<p>Zero bytes after the XML.</p>

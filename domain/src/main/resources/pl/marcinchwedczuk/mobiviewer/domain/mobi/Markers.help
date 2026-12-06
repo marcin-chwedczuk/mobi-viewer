@@ -1,0 +1,16 @@
+Help texts for marker records.
+
+## Boundary Marker
+<p>The text <code>BOUNDARY</code>. In joint files it separates the MOBI 6 part (for older Kindles)
+from the KF8 part. The record after it holds the KF8 headers, and record numbers in the KF8 headers
+count from that record.</p>
+
+## End of File Marker
+<p>The bytes <code>E9 8E 0D 0A</code> that end the records of a book part. Not every book has them.</p>
+
+## Padding
+<p>Zero bytes. Tools add a small padding record, for example after the last text record, so that
+the following records start at a predictable place.</p>
+
+## Unknown
+<p>Bytes after the marker, not expected in this record.</p>
