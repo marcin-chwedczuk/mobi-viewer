@@ -48,13 +48,34 @@ public record IndxRecord(Header header, List<Tag> tags, int controlByteCount, Li
             characters = List.copyOf(characters);
         }
 
+        /**
+         * Ligatures: an ORDT2 value below 0x20 is not a character but a ligature, written as its code followed
+         * by the code of the ligature's second letter (e.g. ß as [5][s], which sorts like "ss"). Found in sample
+         * dictionaries: 2 œ (cœur), 3 Æ (Æsir), 4 æ (Sjælland), 5 ß (abbeißen). 1 Œ is assumed, by the pattern.
+         */
+        private static final Map<Integer, String> LIGATURES = Map.of(
+                1, "\u0152E", 2, "\u0153e", 3, "\u00C6E", 4, "\u00E6e", 5, "\u00DFs");
+
         String decode(ByteBuffer file, int pos, int length) {
             var text = new StringBuilder(length / 2);
             for (int i = 0; i + 1 < length; i += 2) {
                 int code = u16(file, pos + i);
-                text.appendCodePoint(code < characters.size() ? characters.get(code) : code);
+                int value = code < characters.size() ? characters.get(code) : code;
+                String ligature = code < characters.size() ? LIGATURES.get(value) : null;
+                if (ligature != null) {
+                    text.append(ligature.charAt(0));
+                    // Skip the second letter, which is part of the ligature.
+                    if (i + 3 < length && charAt(file, pos + i + 2) == ligature.charAt(1)) i += 2;
+                } else {
+                    text.appendCodePoint(value);
+                }
             }
             return text.toString();
+        }
+
+        private int charAt(ByteBuffer file, int pos) {
+            int code = u16(file, pos);
+            return code < characters.size() ? characters.get(code) : code;
         }
 
         /** Code, sort value (ORDT1) and character (ORDT2) of each code. */
@@ -80,9 +101,13 @@ public record IndxRecord(Header header, List<Tag> tags, int controlByteCount, Li
      *
      * @param unused bytes after the values, before the next entry (padding)
      */
-    public record Entry(int offset, String ident, Map<Integer, List<Long>> values, int size, int unused) {
+    public record Entry(int offset, String ident, byte[] rawIdent, Map<Integer, List<Long>> values, int size, int unused) {
         public Entry {
             values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
+        }
+
+        public Entry(int offset, String ident, Map<Integer, List<Long>> values, int size, int unused) {
+            this(offset, ident, new byte[0], values, size, unused);
         }
 
         /** E.g. {@code 1: 939 · 6: 1, 36} */
@@ -330,6 +355,8 @@ public record IndxRecord(Header header, List<Tag> tags, int controlByteCount, Li
         var in = new Cursor(file, from, to, number);
         int identLength = in.u8();
         String ident = ident(file, in.pos, in.need(identLength), primary.ordt(), charset);
+        byte[] rawIdent = new byte[identLength];
+        file.get(in.pos, rawIdent);
         in.pos += identLength;
         int[] control = new int[primary.controlByteCount()];
         for (int i = 0; i < control.length; i++) control[i] = in.u8();
@@ -363,7 +390,7 @@ public record IndxRecord(Header header, List<Tag> tags, int controlByteCount, Li
             }
             values.put(p.tag().tag(), list);
         }
-        return new Entry(from, ident, values, to - from, to - in.pos);
+        return new Entry(from, ident, rawIdent, values, to - from, to - in.pos);
     }
 
     /** Reads bytes of one entry, failing when they run past the entry's end. */

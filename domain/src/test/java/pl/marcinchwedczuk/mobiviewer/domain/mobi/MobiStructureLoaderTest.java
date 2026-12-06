@@ -240,6 +240,72 @@ class MobiStructureLoaderTest {
                 .extracting(row -> row.getLast()).containsExactly("", "a", "b");
     }
 
+    /** An entry whose name is the bytes of an inflection rule, with no tags. */
+    private static byte[] ruleEntry(int... rule) {
+        byte[] out = new byte[rule.length + 2];
+        out[0] = (byte) rule.length;
+        for (int i = 0; i < rule.length; i++) out[i + 1] = (byte) rule[i];
+        return out; // control byte 0
+    }
+
+    @Test
+    void headwords_show_the_forms_of_their_inflection_groups() throws Exception {
+        // Inflection index: rules 0 and 1, groups 2 and 3 (name/rule pairs: tag 5 mask 0x03, tag 26 mask 0x0C).
+        int[][] inflTags = { { 5, 1, 0x03, 0 }, { 26, 1, 0x0C, 0 }, { 0, 0, 0, 1 } };
+        var infl = new IndexBuilder().tags(inflTags).string("").record()
+                .rawEntry("en", ruleEntry(0x02, 'n', 'e'))                        // insert "en" at the end
+                .rawEntry("us>en", ruleEntry(0x03, 's', 'u', 0x02, 'n', 'e'))     // "us" -> "en"
+                .entry("", 0x0F, 2, 2, 0, 0, 1, 0)                                 // byte counts, then names "", "" and rules 1, 0
+                .entry("", 0x05, 0, 1);                                            // name ""; rule 1
+        int[][] orthTags = { { 1, 1, 0x01, 0 }, { 42, 1, 0x02, 0 }, { 0, 0, 0, 1 } };
+        var ortho = new IndexBuilder().tags(orthTags).record()
+                .entry("Bad", 0x03, 0, 3).entry("Zyklus", 0x03, 0, 2);
+        StructureNode root = MobiStructureLoader.build("dict.mobi", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().textRecordCount(1).textLength(4).orthographicIndex(2).inflectionIndex(4).build())
+                .record("text")
+                .record(ortho.primary()).record(ortho.data(0))
+                .record(infl.primary()).record(infl.data(0)).record(infl.cncx())
+                .build());
+
+        StructureNode section = child(root, "MOBI 6");
+        TableContent headwords = (TableContent) child(child(section, "Orthographic Index (records 2\u20133)"), "Entries (2)").content();
+        assertThat(headwords.rows()).containsExactly(
+                List.of("0", "Bad", "0", "3: (1 rule not applicable)"),
+                List.of("1", "Zyklus", "0", "2: Zyklen, Zyklusen"));
+
+        TableContent rules = (TableContent) child(child(section, "Inflection Index (records 4\u20136)"), "Entries (4)").content();
+        assertThat(rules.columns()).containsExactly("#", "Rule", "Inflection Names (tag 5)", "Rules (tag 26)");
+        assertThat(rules.rows()).containsExactly(
+                List.of("0", "end: insert \"en\"", "", ""),
+                List.of("1", "end: delete \"us\", insert \"en\"", "", ""),
+                List.of("2", "", "\"\", \"\"", "1, 0"),
+                List.of("3", "", "\"\"", "1"));
+    }
+
+    @Test
+    void older_inflection_index_has_endings_in_a_string_record() throws Exception {
+        int[][] tags = { { 7, 2, 0x03, 0 }, { 0, 0, 0, 1 } };
+        var infl = new IndexBuilder().tags(tags).string("unused").record()
+                .entry("\u00F6gel", 0x01, 4, 0)       // one (length, offset) pair: "ogel"
+                .entry("s", 0x02, 0, 4, 1, 4);      // two pairs: "", "x"
+        byte[] strings = { 'o', 'g', 'e', 'l', 'x', 0, 0, 0 };
+        StructureNode root = MobiStructureLoader.build("dict.mobi", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().textRecordCount(1).textLength(4).inflectionIndex(2).build())
+                .record("text")
+                .record(infl.primary()).record(infl.data(0)).record(strings)
+                .build());
+
+        StructureNode index = child(child(root, "MOBI 6"), "Inflection Index (records 2\u20134)");
+        assertThat(titles(index)).containsExactly("Entries (2)", "Record 2 — INDX", "Record 3 — INDX", "Record 4 — Strings");
+        TableContent entries = (TableContent) child(index, "Entries (2)").content();
+        assertThat(entries.columns()).containsExactly("#", "Ending", "Base Endings (tag 7)");
+        assertThat(entries.rows()).containsExactly(
+                List.of("0", "\u00F6gel", "\"ogel\""),
+                List.of("1", "s", "\"\", \"x\""));
+        assertThat(((TableContent) child(child(index, "Record 4 — Strings"), "Strings (3)").content()).rows())
+                .containsExactly(List.of("0", "4", "\"ogel\""), List.of("4", "0", "\"\""), List.of("4", "1", "\"x\""));
+    }
+
     @Test
     void index_inconsistencies_are_reported() throws Exception {
         IndexBuilder ncx = ncx().totalCount(5);

@@ -175,6 +175,18 @@ class IndxRecordTest {
     }
 
     @Test
+    void ligatures_are_codes_followed_by_their_second_letter() throws Exception {
+        // Code 1 is 's'; code 2 has ORDT2 value 5: ß, followed by the code of its second letter, 's'.
+        var index = new IndexBuilder().dictionary("dic", 0, 's', 5);
+        index.record().rawEntry("ßs", new byte[] { 4, 0, 2, 0, 1, 0x01, (byte) 0x87 })
+                .rawEntry("sß", new byte[] { 6, 0, 1, 0, 2, 0, 1, 0x01, (byte) 0x88 });
+        IndxRecord primary = primary(index.primary(), IndexKind.ORTHOGRAPHIC);
+
+        IndxRecord data = data(index.data(0), primary);
+        assertThat(data.entries()).extracting(IndxRecord.Entry::ident).containsExactly("\u00DF", "s\u00DF");
+    }
+
+    @Test
     void section_after_ordt_tables_is_shown_by_its_name() throws Exception {
         byte[] spl = new byte[16];
         System.arraycopy("SPL1".getBytes(StandardCharsets.US_ASCII), 0, spl, 0, 4);

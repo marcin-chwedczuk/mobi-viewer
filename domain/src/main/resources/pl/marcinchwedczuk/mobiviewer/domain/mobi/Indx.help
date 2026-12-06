@@ -62,7 +62,8 @@ e.g. the labels of table of contents entries.</p>
 <p>Number of entries in each of the two ORDT tables, or <code>0</code> when there are none. Only dictionary
 indexes have ORDT tables; their entry names are then sequences of 16-bit codes. A code below this number
 stands for the character at that position of ORDT2, any other code for the Unicode character with
-that number (for example <code>0x20AC</code> for €). The decoded names are shown in the entries table,
+that number (for example <code>0x20AC</code> for €). Characters whose ORDT2 value is below 0x20 are ligatures such as ß
+or æ, followed by the code of their second letter. The decoded names are shown in the entries table,
 the tables themselves under <b>Character Table</b>.</p>
 
 ## ORDT1 Offset

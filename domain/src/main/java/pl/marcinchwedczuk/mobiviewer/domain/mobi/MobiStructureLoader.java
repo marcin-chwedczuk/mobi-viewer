@@ -205,7 +205,9 @@ public final class MobiStructureLoader implements StructureLoader {
                 (IMAGES.contains(kinds[i]) ? images : others).add(detailedRecordNode(db, i, labels[i], kinds[i], context));
             }
             dictionary.ifPresent(d -> children.add(dictionaryNode(db, d, labels)));
-            indexes.forEach(index -> children.add(indexNode(db, index, labels)));
+            Optional<MobiIndex> inflections = indexes.stream()
+                    .filter(i -> i.kind() == IndexKind.INFLECTION || i.kind() == IndexKind.INFLECTION_ENDINGS).findFirst();
+            indexes.forEach(index -> children.add(indexNode(db, index, labels, inflections)));
             if (!images.isEmpty()) children.add(StructureNode.group("Images (%,d)".formatted(images.size()), images));
             children.addAll(others);
 
@@ -324,11 +326,12 @@ public final class MobiStructureLoader implements StructureLoader {
             return new String(bytes, charset);
         }
 
-        private static StructureNode indexNode(PalmDatabase db, MobiIndex index, String[] labels) {
+        private static StructureNode indexNode(PalmDatabase db, MobiIndex index, String[] labels,
+                                               Optional<MobiIndex> inflections) {
             List<StructureNode> children = new ArrayList<>();
             if (index.parts().getFirst().indx().isPresent()) {
                 children.add(StructureNode.leaf("Entries (%,d)".formatted(index.entries().size()),
-                        index.entriesTable().withHelp(TableHelp.entries(index.kind()))));
+                        index.entriesTable(inflections).withHelp(TableHelp.entries(index.kind()))));
             }
             index.ordt().ifPresent(o -> children.add(StructureNode.leaf(
                     "Character Table (%,d)".formatted(o.characters().size()), o.table().withHelp(TableHelp.get("ORDT")))));
@@ -339,6 +342,11 @@ public final class MobiStructureLoader implements StructureLoader {
                 part.indx().ifPresent(r -> parts.add(StructureNode.leaf("Record Layout", new HeaderContent(r.fields()))));
                 part.cncx().ifPresent(c -> parts.add(
                         StructureNode.leaf("Strings (%,d)".formatted(c.strings().size()), c.table().withHelp(TableHelp.get("Strings")))));
+                part.blob().ifPresent(b -> {
+                    TableContent strings = index.blobTable(b);
+                    parts.add(StructureNode.leaf("Strings (%,d)".formatted(strings.rows().size()),
+                            strings.withHelp(TableHelp.get("Inflection Strings"))));
+                });
                 part.problem().ifPresent(p -> parts.add(StructureNode.leaf("Error", new EmptyContent(p))));
                 children.add(raw.withChildren(parts));
             }

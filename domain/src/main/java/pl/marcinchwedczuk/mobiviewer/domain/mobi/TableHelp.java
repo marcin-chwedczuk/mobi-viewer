@@ -19,6 +19,8 @@ final class TableHelp {
             case SKELETON -> HELP.get("Skeleton Entries");
             case GUIDE -> HELP.get("Guide Entries");
             case ORTHOGRAPHIC -> HELP.get("Orthographic Entries");
+            case INFLECTION -> HELP.get("Inflection Entries");
+            case INFLECTION_ENDINGS -> HELP.get("Inflection Endings");
             case OTHER -> HELP.get("Index Entries");
         };
     }

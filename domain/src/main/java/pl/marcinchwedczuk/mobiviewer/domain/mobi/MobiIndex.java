@@ -27,9 +27,13 @@ import java.util.stream.Collectors;
 public record MobiIndex(String name, IndexKind kind, int firstRecord, List<Part> parts, List<IndxRecord.Entry> entries,
                         Map<Long, String> strings, List<String> tagOrder, List<String> errors) {
 
-    /** One record of the index; exactly one of {@code indx}, {@code cncx}, {@code problem} is present. */
+    /** One record of the index; exactly one of {@code indx}, {@code cncx}, {@code blob}, {@code problem} is present. */
     public record Part(int index, String label, Optional<IndxRecord> indx, Optional<CncxRecord> cncx,
-                       Optional<String> problem) { }
+                       Optional<StringBlob> blob, Optional<String> problem) {
+        Part(int index, String label, Optional<IndxRecord> indx, Optional<CncxRecord> cncx, Optional<String> problem) {
+            this(index, label, indx, cncx, Optional.empty(), problem);
+        }
+    }
 
     public MobiIndex {
         parts = List.copyOf(parts);
@@ -74,6 +78,9 @@ public record MobiIndex(String name, IndexKind kind, int firstRecord, List<Part>
         }
         parts.add(new Part(first, "INDX", Optional.of(primary), Optional.empty(), Optional.empty()));
 
+        if (kind == IndexKind.INFLECTION && primary.tags().stream().anyMatch(t -> !t.endFlag() && t.tag() == 7)) {
+            kind = IndexKind.INFLECTION_ENDINGS;
+        }
         IndxRecord.Header h = primary.header();
         Charset charset = h.encoding() == MobiHeader.NO_RECORD ? fallback : TextEncoding.charset(h.encoding());
         if (h.encoding() != MobiHeader.NO_RECORD && !charset.equals(fallback)) {
@@ -105,6 +112,15 @@ public record MobiIndex(String name, IndexKind kind, int firstRecord, List<Part>
         Map<Long, String> strings = new HashMap<>();
         for (int i = 0; i < cncxCount; i++) {
             int index = (int) (first + 1 + dataCount + i);
+            if (kind == IndexKind.INFLECTION_ENDINGS) {
+                try {
+                    StringBlob blob = StringBlob.parse(db.file(), start(db, index), end(db, index), charset);
+                    parts.add(new Part(index, "Strings", Optional.empty(), Optional.empty(), Optional.of(blob), Optional.empty()));
+                } catch (InvalidFileException e) {
+                    parts.add(new Part(index, "Strings", Optional.empty(), Optional.empty(), Optional.of(e.getMessage())));
+                }
+                continue;
+            }
             try {
                 CncxRecord cncx = CncxRecord.parse(db.file(), start(db, index), end(db, index), i, charset);
                 parts.add(new Part(index, "CNCX", Optional.empty(), Optional.of(cncx), Optional.empty()));
@@ -158,22 +174,94 @@ public record MobiIndex(String name, IndexKind kind, int firstRecord, List<Part>
 
     /** All entries, one column per tag; CNCX string offsets are shown with their strings. */
     public TableContent entriesTable() {
+        return entriesTable(Optional.empty());
+    }
+
+    /**
+     * All entries, one column per tag. CNCX string offsets are shown with their strings, inflection rules
+     * and endings decoded, and for an orthographic index the inflection groups of each headword are shown
+     * with the forms they give, when the inflection index is passed.
+     */
+    public TableContent entriesTable(Optional<MobiIndex> inflections) {
         List<String> columns = new ArrayList<>(List.of("#", kind.identColumn()));
         tagOrder.forEach(tag -> columns.add(kind.tagColumn(Integer.parseInt(tag))));
+        Optional<MobiIndex> rules = inflections.filter(i -> i.kind() == IndexKind.INFLECTION);
         List<List<String>> rows = new ArrayList<>(entries.size());
         for (int i = 0; i < entries.size(); i++) {
             IndxRecord.Entry e = entries.get(i);
-            List<String> row = new ArrayList<>(List.of(Integer.toString(i), e.ident()));
+            List<String> row = new ArrayList<>(List.of(Integer.toString(i), identText(e)));
             for (String t : tagOrder) {
                 int tag = Integer.parseInt(t);
                 List<Long> values = e.values().getOrDefault(tag, List.of());
-                row.add(values.stream().map(v -> kind.isCncxTag(tag) ? cncxValue(v)
-                                : kind.isEntryTag(tag) ? entryValue(v) : Long.toString(v))
-                        .collect(Collectors.joining(", ")));
+                if (kind == IndexKind.ORTHOGRAPHIC && tag == INFLECTION_GROUPS_TAG && rules.isPresent()) {
+                    row.add(values.stream().map(g -> rules.get().inflectionGroup(e.ident(), g))
+                            .collect(Collectors.joining("; ")));
+                } else if (kind == IndexKind.INFLECTION_ENDINGS && tag == ENDINGS_TAG) {
+                    row.add(endings(values));
+                } else {
+                    row.add(values.stream().map(v -> kind.isCncxTag(tag) ? cncxValue(v)
+                                    : kind.isEntryTag(tag) ? entryValue(v) : Long.toString(v))
+                            .collect(Collectors.joining(", ")));
+                }
             }
             rows.add(row);
         }
         return new TableContent(columns, rows);
+    }
+
+    private static final int INFLECTION_GROUPS_TAG = 42, RULES_TAG = 26, ENDINGS_TAG = 7;
+
+    /** Rules of an inflection index are shown decoded; group entries have no name. */
+    private String identText(IndxRecord.Entry e) {
+        if (kind != IndexKind.INFLECTION || e.values().containsKey(RULES_TAG)) return e.ident();
+        return InflectionRule.describe(e.rawIdent());
+    }
+
+    /**
+     * E.g. {@code 787: 1000-jährige, 1000-jährigen}: the forms the rules of group {@code group} make of
+     * {@code headword}. Called on the inflection index.
+     */
+    String inflectionGroup(String headword, long group) {
+        if (group >= entries.size()) return group + " (no such entry)";
+        List<Long> rules = entries.get((int) group).values().getOrDefault(RULES_TAG, List.of());
+        List<String> forms = new ArrayList<>();
+        int failed = 0;
+        for (long rule : rules) {
+            Optional<String> form = rule < entries.size()
+                    ? InflectionRule.apply(headword, entries.get((int) rule).rawIdent()) : Optional.empty();
+            if (form.isPresent()) forms.add(form.get());
+            else failed++;
+        }
+        List<String> parts = new ArrayList<>();
+        if (!forms.isEmpty()) parts.add(String.join(", ", forms));
+        if (failed > 0) parts.add("(%d %s not applicable)".formatted(failed, failed == 1 ? "rule" : "rules"));
+        return group + ":" + (parts.isEmpty() ? "" : " " + String.join(" ", parts));
+    }
+
+    /** Tag 7 values of the older inflection scheme: (length, offset) pairs of strings in the string record. */
+    private String endings(List<Long> values) {
+        Optional<StringBlob> blob = blob();
+        List<String> texts = new ArrayList<>();
+        for (int i = 0; i + 1 < values.size(); i += 2) {
+            long length = values.get(i), offset = values.get(i + 1);
+            texts.add(blob.flatMap(b -> b.get(length, offset)).map(Formats::quoted)
+                    .orElse("%d bytes at %d (not in the string record)".formatted(length, offset)));
+        }
+        return String.join(", ", texts);
+    }
+
+    private Optional<StringBlob> blob() {
+        return parts.stream().flatMap(p -> p.blob().stream()).findFirst();
+    }
+
+    /** The strings of the string record that entries refer to (older inflection scheme). */
+    public TableContent blobTable(StringBlob blob) {
+        List<long[]> references = new ArrayList<>();
+        for (IndxRecord.Entry e : entries) {
+            List<Long> values = e.values().getOrDefault(ENDINGS_TAG, List.of());
+            for (int i = 0; i + 1 < values.size(); i += 2) references.add(new long[] { values.get(i), values.get(i + 1) });
+        }
+        return blob.table(references);
     }
 
     /** E.g. {@code 86126 (tausendfach)}. */

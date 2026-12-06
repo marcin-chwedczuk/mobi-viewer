@@ -32,6 +32,20 @@ enum IndexKind {
     ORTHOGRAPHIC("Orthographic Index", "Headword", Map.of(
             1, "Text Offset", 2, "Text Length", 22, "Refers to Entry", 42, "Inflection Groups"),
             Set.of(), Set.of(22)),
+    /**
+     * Inflection rules and groups (the scheme KindleUnpack reads). Rule entries have the rule as their name
+     * (see {@link InflectionRule}); group entries have no name and list name/rule pairs (tags 5 and 26).
+     * Tag 27 lists, for a rule, the groups using it.
+     */
+    INFLECTION("Inflection Index", "Rule", Map.of(
+            5, "Inflection Names", 26, "Rules", 27, "Used by Groups"),
+            Set.of(5)),
+    /**
+     * The older inflection scheme, with tag 7: entry names look like endings of inflected forms, and tag 7
+     * holds (length, offset) pairs of strings in the record after the data records, which look like the
+     * matching endings of the base form (e.g. "ögel" and "ogel").
+     */
+    INFLECTION_ENDINGS("", "Ending", Map.of(7, "Base Endings"), Set.of()),
     OTHER("", "Name", Map.of(), Set.of());
 
     private final String headerField;

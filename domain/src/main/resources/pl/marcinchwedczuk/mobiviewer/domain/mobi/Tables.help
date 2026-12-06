@@ -45,10 +45,29 @@ store each value twice.</p>
 starts in the book text and <i>Text Length</i> its length (not all dictionaries store it).
 <i>Refers to Entry</i> is the headword another spelling points to (e.g. <code>1000fach</code> to
 <code>tausendfach</code>); such entries usually have no article of their own. <i>Inflection Groups</i>
-are entry numbers of the inflection index, which lists the inflected forms of the headword. Other
-tags are not known. Names are decoded with the ORDT tables (see <b>Character Table</b>) when the
-index has them. The meaning of these tags comes from examining sample dictionaries; it is not
-documented.</p>
+are entry numbers of the inflection index; each is shown with the forms its rules make of the
+headword (e.g. <code>787: 1000-jährige, 1000-jährigen, …</code>). Rules that do not fit the word
+are counted as not applicable. Other tags are not known. Names are decoded with the ORDT tables
+(see <b>Character Table</b>) when the index has them. The meaning of these tags comes from examining
+sample dictionaries; it is not documented.</p>
+
+## Inflection Entries
+<p>Inflection rules and groups. A <b>rule</b> entry has the rule as its name, shown decoded: the
+operations done at the <i>end</i> or <i>start</i> of the headword, e.g. <code>end: delete "us",
+insert "en"</code> (Zyklus → Zyklen), or <code>end: back 6, insert "zu"</code> (anfangen →
+anzufangen), where <i>back</i> moves that many bytes towards the start. Rules work on UTF-8 bytes.
+<i>Used by Groups</i> lists the groups that use the rule. A <b>group</b> entry has no name; its
+<i>Rules</i> are the rule entries that make the forms of a headword, and <i>Inflection Names</i>
+the names of those forms (often empty). Headwords refer to groups in the orthographic index, where
+the resulting forms are shown. The rule format follows KindleUnpack.</p>
+
+## Inflection Endings
+<p>Inflection index in an older format (with tag 7), which KindleUnpack does not support. The entry
+names look like endings of inflected forms, and <i>Base Endings</i> like the matching endings of the
+base form, e.g. <code>ögel</code> and <code>ogel</code> (Vögel → Vogel) or <code>s of vision</code>
+and <code> of vision</code>. Each value is stored as the length and offset of a string in the string
+record after the data records. This reading comes from examining a sample dictionary; the format is
+not documented.</p>
 
 ## Index Entries
 <p>The entries of the index: their names and tag values. Tag meanings for this kind of index are not
@@ -66,4 +85,11 @@ size of the rebuilt part.</p>
 ## ORDT
 <p>The ORDT tables of a dictionary index. Entry names in this index are sequences of 16-bit codes:
 code <i>n</i> stands for the character in row <i>n</i>; codes not in the table are Unicode characters
-themselves. <i>ORDT1 Value</i> is the value of the first table for the code, probably its sort weight.</p>
+themselves. <i>ORDT1 Value</i> is the value of the first table for the code, probably its sort weight.
+Values below 0x20 are ligatures, written as the code followed by the ligature's second letter:
+2 œ, 3 Æ, 4 æ and 5 ß were found in dictionaries (ß is stored as ß + s, so it sorts like "ss");
+1 is presumably Œ.</p>
+
+## Inflection Strings
+<p>The strings of an inflection index in the older format (with tag 7). The record has no structure:
+entries refer to its strings by length and offset. Listed are the strings that entries refer to.</p>
