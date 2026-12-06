@@ -3,7 +3,7 @@
 // Single stylesheet for the whole scene; details views are part of the main window.
 
 // Not just .mono: a TableColumn's style class also lands on its header, which keeps the normal font.
-.table-cell.mono, .text-area.mono, .label.mono, .list-view.mono {
+.table-cell.mono, .text-area.mono, .label.mono, .list-view.mono, .code-area.mono .text {
     -fx-font-family: $mono-font;
     -fx-font-size: $mono-size;
 }
@@ -80,4 +80,21 @@
 .fields-table .hyperlink {
     -fx-padding: 0;
     -fx-border-width: 0;
+}
+
+// Source view (RichTextFX CodeArea); the style classes come from Highlighter.
+.code-view {
+    .code-area {
+        -fx-background-color: white;
+        -fx-highlight-fill: #b3d7ff;
+
+        .text { -fx-fill: #24292e; }
+        .tag { -fx-fill: #22863a; }
+        .attribute { -fx-fill: #6f42c1; }
+        .value { -fx-fill: #032f62; }
+        .comment { -fx-fill: #6a737d; }
+        .entity { -fx-fill: #b31d28; }
+        .property { -fx-fill: #005cc5; }
+        .at-rule { -fx-fill: #d73a49; }
+    }
 }

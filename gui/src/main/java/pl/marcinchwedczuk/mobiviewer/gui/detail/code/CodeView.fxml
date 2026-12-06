@@ -6,11 +6,13 @@
     <top>
         <ToolBar>
             <CheckBox fx:id="wrapCheckBox" text="Wrap lines"/>
+            <CheckBox fx:id="formatCheckBox" text="Format HTML">
+                <tooltip>
+                    <Tooltip text="Adds line breaks after block tags such as &lt;/p&gt; for display. Offsets in headers and indexes refer to the original text."/>
+                </tooltip>
+            </CheckBox>
             <Separator/>
             <Label fx:id="infoLabel" styleClass="info-label"/>
         </ToolBar>
     </top>
-    <center>
-        <TextArea fx:id="textArea" editable="false" styleClass="code-area,mono"/>
-    </center>
 </BorderPane>

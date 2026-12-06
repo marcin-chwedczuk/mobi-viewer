@@ -3,6 +3,8 @@ module pl.marcinchwedczuk.mobiviewer.gui {
 
     requires javafx.controls;
     requires javafx.fxml;
+    requires org.fxmisc.richtext;
+    requires org.fxmisc.flowless;
 
     exports pl.marcinchwedczuk.mobiviewer.gui;
 

@@ -7,6 +7,7 @@ import javafx.scene.image.Image;
 import javafx.scene.image.PixelReader;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -91,11 +92,11 @@ public class MainWindowIT {
 
         // Code view, HTML never rendered
         clickTreeItem("RESC");
-        assertThat(robot.lookup(".code-area").queryAs(TextArea.class).getText()).contains("<spine toc=\"ncx\">");
+        assertThat(robot.lookup(".code-area").queryAs(CodeArea.class).getText()).contains("<spine toc=\"ncx\">");
         expand("MOBI 6");
         expand("Text");
         clickTreeItem("Book HTML");
-        assertThat(robot.lookup(".code-area").queryAs(TextArea.class).getText()).contains("<script>");
+        assertThat(robot.lookup(".code-area").queryAs(CodeArea.class).getText()).contains("<script>");
         screenshot("05-code");
 
         // Image view
