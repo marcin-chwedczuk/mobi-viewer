@@ -4,6 +4,7 @@ import javafx.beans.property.*;
 import pl.marcinchwedczuk.mobiviewer.gui.detail.DetailViewModel;
 import pl.marcinchwedczuk.mobiviewer.gui.detail.DetailViewModels;
 import pl.marcinchwedczuk.mobiviewer.gui.detail.empty.EmptyViewModel;
+import pl.marcinchwedczuk.mobiviewer.domain.mobi.BookExtractor;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureLoader;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.NodeFiles;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureNode;
@@ -15,6 +16,7 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
@@ -37,6 +39,10 @@ public final class MainWindowViewModel {
     private final ReadOnlyStringWrapper status = new ReadOnlyStringWrapper(this, "status", "No file opened");
     private final ReadOnlyBooleanWrapper loading = new ReadOnlyBooleanWrapper(this, "loading", false);
     private final ReadOnlyBooleanWrapper canGoBack = new ReadOnlyBooleanWrapper(this, "canGoBack", false);
+    private final ReadOnlyBooleanWrapper canExtract = new ReadOnlyBooleanWrapper(this, "canExtract", false);
+
+    /** The file whose tree is shown. */
+    private Path openedFile;
 
     /** Nodes the user left by following links, most recent last. */
     private final Deque<StructureNode> history = new ArrayDeque<>();
@@ -83,6 +89,8 @@ public final class MainWindowViewModel {
                         history.clear();
                         canGoBack.set(false);
                         root.set(loaded.root());
+                        openedFile = file;
+                        canExtract.set(true);
                         selectedNode.set(loaded.root());
                         windowTitle.set(file.getFileName() + " — " + APP_NAME);
                         status.set(loaded.status());
@@ -145,6 +153,46 @@ public final class MainWindowViewModel {
         return node != null && node.fileName().isPresent() && NodeFiles.hasBytes(node.content());
     }
 
+    /**
+     * Writes the images, fonts and text of the opened book to a new folder in {@code parent}, in the
+     * background. Completes with the result, or empty when nothing was extracted (errors are reported).
+     * Must be called on the UI thread.
+     */
+    public CompletableFuture<Optional<BookExtractor.Result>> extract(Path parent) {
+        StructureNode tree = root.get();
+        if (tree == null || !canExtract.get()) return CompletableFuture.completedFuture(Optional.empty());
+        String bookName = openedFile.getFileName().toString();
+        canExtract.set(false);
+        loading.set(true);
+        status.set("Extracting " + bookName + "…");
+        return CompletableFuture
+                .supplyAsync(() -> {
+                    try {
+                        return BookExtractor.extract(tree, bookName, parent, (done, total) -> uiExecutor.execute(() ->
+                                status.set("Extracting %s… %,d of %,d files".formatted(bookName, done, total))));
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                }, backgroundExecutor)
+                .handleAsync((result, error) -> {
+                    loading.set(false);
+                    canExtract.set(root.get() == tree);
+                    if (error != null) {
+                        Throwable cause = unwrap(error);
+                        status.set(lastLoadedStatus);
+                        errorReporter.reportError("Cannot extract " + bookName + ": " + cause.getMessage(), cause);
+                        return Optional.<BookExtractor.Result>empty();
+                    }
+                    status.set("Extracted %s (%,d bytes) to %s".formatted(files(result.files()), result.bytes(), result.folder()));
+                    return Optional.of(result);
+                }, uiExecutor);
+    }
+
+    /** E.g. {@code 1 file}, {@code 1,024 files}. */
+    static String files(int count) {
+        return "%,d %s".formatted(count, count == 1 ? "file" : "files");
+    }
+
     private record Loaded(StructureNode root, String status) { }
 
     private Loaded load(Path file) {
@@ -174,4 +222,5 @@ public final class MainWindowViewModel {
     public ReadOnlyStringProperty statusProperty() { return status.getReadOnlyProperty(); }
     public ReadOnlyBooleanProperty loadingProperty() { return loading.getReadOnlyProperty(); }
     public ReadOnlyBooleanProperty canGoBackProperty() { return canGoBack.getReadOnlyProperty(); }
+    public ReadOnlyBooleanProperty canExtractProperty() { return canExtract.getReadOnlyProperty(); }
 }

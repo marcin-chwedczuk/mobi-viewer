@@ -9,6 +9,7 @@
             <Menu text="_File">
                 <MenuItem fx:id="openMenuItem" text="_Open…" onAction="#onOpen" accelerator="Shortcut+O"/>
                 <MenuItem fx:id="saveMenuItem" text="_Save Selected As…" onAction="#onSaveAs" accelerator="Shortcut+S"/>
+                <MenuItem fx:id="extractMenuItem" text="_Extract…" onAction="#onExtract" accelerator="Shortcut+E"/>
                 <SeparatorMenuItem/>
                 <MenuItem text="_Quit" onAction="#onQuit" accelerator="Shortcut+Q"/>
             </Menu>

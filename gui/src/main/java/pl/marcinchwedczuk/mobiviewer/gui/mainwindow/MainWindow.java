@@ -16,6 +16,8 @@ import javafx.scene.input.DragEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
+import javafx.scene.control.Alert;
+import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -57,6 +59,7 @@ public class MainWindow {
     @FXML private Label statusLabel;
     @FXML private MenuItem backMenuItem;
     @FXML private MenuItem saveMenuItem;
+    @FXML private MenuItem extractMenuItem;
 
     private MainWindowViewModel viewModel;
     private Stage stage;
@@ -107,6 +110,7 @@ public class MainWindow {
         loadingIndicator.visibleProperty().bind(viewModel.loadingProperty());
         loadingIndicator.managedProperty().bind(viewModel.loadingProperty());
         backMenuItem.disableProperty().bind(viewModel.canGoBackProperty().not());
+        extractMenuItem.disableProperty().bind(viewModel.canExtractProperty().not());
         saveMenuItem.disableProperty().bind(javafx.beans.binding.Bindings.createBooleanBinding(
                 () -> !MainWindowViewModel.canSave(viewModel.selectedNodeProperty().get()), viewModel.selectedNodeProperty()));
 
@@ -193,6 +197,27 @@ public class MainWindow {
             lastSaveDirectory = file.getParentFile();
             viewModel.saveNode(node, file.toPath());
         }
+    }
+
+    @FXML
+    private void onExtract() {
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle("Extract Images, Fonts and Text To");
+        if (lastSaveDirectory != null && lastSaveDirectory.isDirectory()) chooser.setInitialDirectory(lastSaveDirectory);
+        File dir = chooser.showDialog(stage);
+        if (dir == null) return;
+        lastSaveDirectory = dir;
+        viewModel.extract(dir.toPath()).thenAccept(result -> result.ifPresent(r -> {
+            StringBuilder text = new StringBuilder("Extracted %s (%,d bytes) to:\n%s"
+                    .formatted(MainWindowViewModel.files(r.files()), r.bytes(), r.folder()));
+            r.notes().forEach(n -> text.append("\n\n").append(n));
+            Alert alert = new Alert(Alert.AlertType.INFORMATION, text.toString());
+            alert.setTitle("Extract");
+            alert.setHeaderText(null);
+            alert.initOwner(stage);
+            alert.getDialogPane().setId("extract-dialog");
+            alert.show();
+        }));
     }
 
     @FXML

@@ -66,6 +66,36 @@ class MainWindowViewModelTest {
     }
 
     @Test
+    void extracts_files_of_the_opened_book() throws IOException {
+        StructureNode css = StructureNode.leaf("Flow 1 — CSS", new TextContent("p {}", TextLanguage.CSS)).withFileName("flow0001.css");
+        StructureNode tree = StructureNode.group("book.azw3", List.of(StructureNode.group("KF8", List.of(css))));
+        var vm = viewModel(file -> tree, SAME_THREAD);
+        assertThat(vm.canExtractProperty().get()).isFalse();
+        vm.openFile(file("my book.azw3")).join();
+        assertThat(vm.canExtractProperty().get()).isTrue();
+        Path out = Files.createDirectory(tempDir.resolve("out"));
+
+        var result = vm.extract(out).join();
+
+        assertThat(result).hasValueSatisfying(r -> assertThat(r.files()).isEqualTo(1));
+        assertThat(Files.readString(out.resolve("my_book/styles/flow0001.css"))).isEqualTo("p {}");
+        assertThat(vm.statusProperty().get()).startsWith("Extracted 1 file (4 bytes) to ");
+        assertThat(vm.canExtractProperty().get()).isTrue();
+        assertThat(vm.loadingProperty().get()).isFalse();
+    }
+
+    @Test
+    void extract_errors_are_reported() throws IOException {
+        var vm = viewModel(file -> ROOT, SAME_THREAD);
+        vm.openFile(file("book.mobi")).join();
+
+        assertThat(vm.extract(tempDir.resolve("missing")).join()).isEmpty();
+
+        assertThat(errors).singleElement().asString().startsWith("Cannot extract book.mobi");
+        assertThat(vm.statusProperty().get()).endsWith("book.mobi · 1,234 bytes");
+    }
+
+    @Test
     void initially_shows_open_file_hint() {
         var vm = viewModel(file -> ROOT, SAME_THREAD);
 
