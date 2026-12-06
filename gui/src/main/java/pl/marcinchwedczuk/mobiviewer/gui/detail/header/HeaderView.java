@@ -3,7 +3,9 @@ package pl.marcinchwedczuk.mobiviewer.gui.detail.header;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.fxml.FXML;
 import javafx.scene.Parent;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.SplitPane;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.text.TextFlow;
@@ -30,6 +32,7 @@ public class HeaderView implements DetailView<HeaderViewModel> {
         setUpColumn(offsetColumn, FieldRow::offset);
         setUpColumn(nameColumn, FieldRow::name);
         setUpColumn(valueColumn, FieldRow::value);
+        valueColumn.setCellFactory(column -> new ValueCell());
         setUpColumn(rawColumn, FieldRow::raw);
 
         // Keep the help pane at its size when the window is resized.
@@ -38,6 +41,33 @@ public class HeaderView implements DetailView<HeaderViewModel> {
         fieldsTable.getSelectionModel().selectedItemProperty().subscribe(row -> {
             if (viewModel != null) viewModel.selectedFieldProperty().set(row);
         });
+    }
+
+    /** Shows values of fields that point to a record as links to it. */
+    private final class ValueCell extends TableCell<FieldRow, String> {
+        private final Hyperlink link = new Hyperlink();
+
+        ValueCell() {
+            link.setOnAction(e -> {
+                FieldRow row = getTableRow() == null ? null : getTableRow().getItem();
+                if (row != null && viewModel != null) viewModel.follow(row);
+            });
+        }
+
+        @Override
+        protected void updateItem(String value, boolean empty) {
+            super.updateItem(value, empty);
+            FieldRow row = empty || getTableRow() == null ? null : getTableRow().getItem();
+            if (row != null && row.target().isPresent()) {
+                link.setText(value);
+                link.setVisited(false);
+                setText(null);
+                setGraphic(link);
+            } else {
+                setText(empty ? null : value);
+                setGraphic(null);
+            }
+        }
     }
 
     private static void setUpColumn(TableColumn<FieldRow, String> column, Function<FieldRow, String> getter) {

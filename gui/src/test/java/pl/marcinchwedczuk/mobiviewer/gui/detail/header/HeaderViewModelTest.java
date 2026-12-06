@@ -5,7 +5,9 @@ import pl.marcinchwedczuk.mobiviewer.domain.structure.Field;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.HeaderContent;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalInt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -17,9 +19,22 @@ class HeaderViewModelTest {
     @Test
     void formats_fields_for_display() {
         assertThat(vm.fields()).first().isEqualTo(
-                new FieldRow("00000CC0", "Compression", "2 (PalmDOC)", "00 02", "<p>Compression</p>"));
+                new FieldRow("00000CC0", "Compression", "2 (PalmDOC)", "00 02", "<p>Compression</p>", OptionalInt.empty()));
         assertThat(vm.fields().get(1).raw())
                 .isEqualTo("00 ".repeat(FieldRow.MAX_RAW_BYTES).trim() + " …");
+    }
+
+    @Test
+    void following_a_field_goes_to_its_record() {
+        List<Integer> visited = new ArrayList<>();
+        var linked = new HeaderViewModel(new HeaderContent(List.of(
+                new Field("FDST Record", 0, ByteBuffer.wrap(new byte[4]), "216", "").withTargetRecord(394),
+                new Field("Plain", 4, ByteBuffer.wrap(new byte[4]), "1", ""))), visited::add);
+
+        assertThat(linked.fields().get(0).target()).hasValue(394);
+        linked.follow(linked.fields().get(0));
+        linked.follow(linked.fields().get(1));
+        assertThat(visited).containsExactly(394);
     }
 
     @Test

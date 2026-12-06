@@ -11,6 +11,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -33,6 +35,10 @@ public final class MainWindowViewModel {
     private final ReadOnlyStringWrapper windowTitle = new ReadOnlyStringWrapper(this, "windowTitle", APP_NAME);
     private final ReadOnlyStringWrapper status = new ReadOnlyStringWrapper(this, "status", "No file opened");
     private final ReadOnlyBooleanWrapper loading = new ReadOnlyBooleanWrapper(this, "loading", false);
+    private final ReadOnlyBooleanWrapper canGoBack = new ReadOnlyBooleanWrapper(this, "canGoBack", false);
+
+    /** Nodes the user left by following links, most recent last. */
+    private final Deque<StructureNode> history = new ArrayDeque<>();
 
     /** Incremented on every open, so that a slow, outdated load cannot overwrite a newer one. */
     private long loadGeneration = 0;
@@ -52,7 +58,7 @@ public final class MainWindowViewModel {
         selectedNode.subscribe(node -> {
             detail.set(node == null
                     ? new EmptyViewModel(root.get() == null ? NO_FILE_MESSAGE : "Select an item on the left.")
-                    : DetailViewModels.forContent(node.content()));
+                    : DetailViewModels.forContent(node.content(), this::goToRecord));
             detailTitle.set(node == null ? "" : node.title());
         });
     }
@@ -73,6 +79,8 @@ public final class MainWindowViewModel {
                         status.set(lastLoadedStatus);
                         errorReporter.reportError("Cannot open " + file.getFileName() + ": " + cause.getMessage(), cause);
                     } else {
+                        history.clear();
+                        canGoBack.set(false);
                         root.set(loaded.root());
                         selectedNode.set(loaded.root());
                         windowTitle.set(file.getFileName() + " — " + APP_NAME);
@@ -81,6 +89,27 @@ public final class MainWindowViewModel {
                     }
                     return null;
                 }, uiExecutor);
+    }
+
+    /** Selects the node showing the record, remembering the current node for {@link #goBack()}. */
+    public void goToRecord(int record) {
+        StructureNode tree = root.get();
+        if (tree == null) return;
+        tree.findRecord(record).ifPresentOrElse(node -> {
+            StructureNode current = selectedNode.get();
+            if (current != null && current != node) {
+                history.addLast(current);
+                canGoBack.set(true);
+            }
+            selectedNode.set(node);
+        }, () -> status.set("Record %d does not exist in this file.".formatted(record)));
+    }
+
+    /** Returns to the node selected before the last followed link. */
+    public void goBack() {
+        if (history.isEmpty()) return;
+        selectedNode.set(history.removeLast());
+        canGoBack.set(!history.isEmpty());
     }
 
     private record Loaded(StructureNode root, String status) { }
@@ -111,4 +140,5 @@ public final class MainWindowViewModel {
     public ReadOnlyStringProperty windowTitleProperty() { return windowTitle.getReadOnlyProperty(); }
     public ReadOnlyStringProperty statusProperty() { return status.getReadOnlyProperty(); }
     public ReadOnlyBooleanProperty loadingProperty() { return loading.getReadOnlyProperty(); }
+    public ReadOnlyBooleanProperty canGoBackProperty() { return canGoBack.getReadOnlyProperty(); }
 }

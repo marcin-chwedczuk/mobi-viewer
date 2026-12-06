@@ -12,10 +12,14 @@ public final class DetailViewModels {
     private DetailViewModels() { }
 
     public static DetailViewModel forContent(NodeContent content) {
+        return forContent(content, RecordNavigator.NONE);
+    }
+
+    public static DetailViewModel forContent(NodeContent content, RecordNavigator navigator) {
         return switch (content) {
             case EmptyContent c -> new EmptyViewModel(c.message());
-            case HeaderContent c -> new HeaderViewModel(c);
-            case TableContent c -> new TableDataViewModel(c);
+            case HeaderContent c -> new HeaderViewModel(c, navigator);
+            case TableContent c -> new TableDataViewModel(c, navigator);
             case ImageContent c -> new ImageViewModel(c);
             case TextContent c -> new CodeViewModel(c);
             case BinaryContent c -> new HexViewModel(c);

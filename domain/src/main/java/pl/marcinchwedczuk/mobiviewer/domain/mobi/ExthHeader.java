@@ -96,7 +96,20 @@ public record ExthHeader(int start, int end, List<Entry> entries, List<Field> fi
         if (r.remaining() > 0) {
             r.bytes("Padding", r.remaining(), Formats::unknownBytes);
         }
-        return new ExthHeader(start, r.position(), entries, r.fields());
+        ExthHeader exth = new ExthHeader(start, r.position(), entries, r.fields());
+        return exth.withImageLinks(context);
+    }
+
+    /** Links the cover and thumbnail offset fields to their image records. Entry fields follow the 3 header fields. */
+    private ExthHeader withImageLinks(Context context) {
+        List<Field> linked = new ArrayList<>(fields);
+        for (int i = 0; i < entries.size(); i++) {
+            int type = entries.get(i).type();
+            if (type != COVER_OFFSET && type != THUMBNAIL_OFFSET) continue;
+            OptionalLong record = imageRecordOf(type, context);
+            if (record.isPresent()) linked.set(3 + i, linked.get(3 + i).withTargetRecord((int) record.getAsLong()));
+        }
+        return new ExthHeader(start, end, entries, linked);
     }
 
     private static String format(int type, Optional<ExthType> known, byte[] data, Context context) {

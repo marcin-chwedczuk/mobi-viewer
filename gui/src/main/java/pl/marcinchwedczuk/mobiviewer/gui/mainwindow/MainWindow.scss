@@ -75,3 +75,9 @@
 .image-scroll {
     -fx-background: #e8e8e8;
 }
+
+// Links to records in field values: no extra padding, so linked rows keep the normal row height.
+.fields-table .hyperlink {
+    -fx-padding: 0;
+    -fx-border-width: 0;
+}

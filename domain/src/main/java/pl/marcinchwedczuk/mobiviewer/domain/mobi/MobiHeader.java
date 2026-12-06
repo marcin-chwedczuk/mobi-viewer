@@ -113,7 +113,42 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
 
         return new MobiHeader(v.headerLength, v.fileVersion, v.textEncoding, v.exthFlags,
                 v.fullNameOffset, v.fullNameLength, v.firstImageRecord, v.extraDataFlags,
-                v.huffmanRecordOffset, v.huffmanRecordCount, v.fdstRecord, v.indexes, r.fields());
+                v.huffmanRecordOffset, v.huffmanRecordCount, v.fdstRecord, v.indexes,
+                linkRecordFields(r.fields(), headerRecordIndex, v.huffmanRecordCount));
+    }
+
+    /** Fields holding a record number (relative to the header record). */
+    private static final java.util.Set<String> RECORD_FIELDS = java.util.Set.of(
+            "Orthographic Index", "Inflection Index", "Index Names", "Index Keys",
+            "Extra Index 0", "Extra Index 1", "Extra Index 2", "Extra Index 3", "Extra Index 4", "Extra Index 5",
+            "First Non-Book Record", "First Image Record", "Huffman Record Offset", "FDST Record", "FCIS Record",
+            "FLIS Record", "SRCS Record", "NCX Index", "Fragment Index", "Skeleton Index", "DATP Record", "Guide Index");
+
+    /**
+     * Record fields link to the record they point to. Value 0 would be the header record itself, so it
+     * means the field is not used; so does the Huffman Record Offset when there are no HUFF/CDIC records.
+     */
+    private static List<Field> linkRecordFields(List<Field> fields, int headerRecordIndex, long huffmanRecordCount) {
+        List<Field> linked = new ArrayList<>(fields.size());
+        for (Field f : fields) {
+            if (!RECORD_FIELDS.contains(f.name()) || f.size() != 4) {
+                linked.add(f);
+                continue;
+            }
+            long value = Integer.toUnsignedLong(f.raw().getInt(0));
+            if (value == NO_RECORD) {
+                linked.add(f);
+            } else if (value == 0) {
+                linked.add(f.withValue("0 (not used)"));
+            } else if (f.name().equals("Huffman Record Offset") && huffmanRecordCount == 0) {
+                linked.add(f.withValue(value + " (not used: Huffman Record Count is 0)"));
+            } else if (value + headerRecordIndex <= Integer.MAX_VALUE) {
+                linked.add(f.withTargetRecord((int) (value + headerRecordIndex)));
+            } else {
+                linked.add(f);
+            }
+        }
+        return linked;
     }
 
     private static List<OptionalStep> steps(Values v, LongFunction<String> recordIndex) {

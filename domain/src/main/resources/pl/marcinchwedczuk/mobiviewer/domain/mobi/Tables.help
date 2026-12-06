@@ -1,0 +1,54 @@
+Descriptions of tables.
+
+## Record List
+<p>All records of the PalmDB container, in file order: index, offset in the file, size, attributes,
+unique ID and what the record holds. <b>Double-click</b> a row to go to the record.</p>
+
+## Cache Table
+<p>The HUFF cache table, indexed by the next 8 bits of compressed input. <i>Code Length</i> is the
+length of the code starting with these bits; when <i>Terminal</i> is <code>no</code>, the code is longer
+and its length is found with the base table. <i>Max Code</i> is used to compute the phrase number.</p>
+
+## Base Table
+<p>The HUFF base table: the minimum and maximum code of each code length. A code has length <i>n</i>
+when it is not smaller than the minimum code of length <i>n</i>.</p>
+
+## Phrases
+<p>The phrases of this CDIC record. <i>Phrase</i> is the number a Huffman code selects (counted across
+all CDIC records), <i>Offset</i> is relative to the end of the CDIC header. Literal phrases are text;
+compressed phrases are themselves HUFF/CDIC data and are shown as hex.</p>
+
+## NCX Entries
+<p>The table of contents. <i>Text Offset</i> and <i>Text Length</i> locate the entry in the book text,
+<i>Label</i> is its title (from the CNCX records) and <i>Depth</i> its level. <i>Parent</i>,
+<i>First Child</i> and <i>Last Child</i> are entry numbers of nested tables of contents. In KF8,
+<i>Position</i> is the fragment number and offset used in <code>kindle:pos:fid:</code> links (written in
+base 32 there).</p>
+
+## Fragment Entries
+<p>KF8 fragments: pieces of HTML that are inserted into a skeleton to rebuild a part (file).
+<i>Insert Position</i> is where the fragment goes, counted from the start of its skeleton in flow 0;
+<i>Selector</i> names the element (by its <code>aid</code>) the fragment starts in; <i>Skeleton</i> is
+the part the fragment belongs to. The rebuilt parts are under <b>XHTML Parts</b>.</p>
+
+## Skeleton Entries
+<p>KF8 skeletons: the frame of each part (file) with an empty body. <i>Fragment Count</i> is the number
+of fragments inserted into it, <i>Position</i> its start and length in flow 0. KindleGen and calibre
+store each value twice.</p>
+
+## Guide Entries
+<p>The guide: special places in the book such as the table of contents (<i>Type</i>
+<code>toc</code>) or the start of the text (<code>text</code>), with their title and position.</p>
+
+## Index Entries
+<p>The entries of the index: their names and tag values. Tag meanings for this kind of index are not
+known, so tags are shown by number.</p>
+
+## Strings
+<p>Strings of this CNCX record. Index entries refer to a string by its <i>Key</i>: the number of the
+CNCX record within its index times <code>0x10000</code>, plus the offset in the record.</p>
+
+## Part List
+<p>The XHTML parts (files) of the book, rebuilt from flow 0: skeleton name, start of the skeleton and end
+of its last fragment in flow 0, number of fragments, the <code>aid</code> of the first fragment, and the
+size of the rebuilt part.</p>

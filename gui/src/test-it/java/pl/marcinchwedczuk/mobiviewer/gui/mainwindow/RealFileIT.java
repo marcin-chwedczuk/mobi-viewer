@@ -10,6 +10,7 @@ import org.testfx.api.FxRobot;
 import org.testfx.api.FxToolkit;
 import org.testfx.framework.junit5.ApplicationTest;
 import org.testfx.util.WaitForAsyncUtils;
+import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureNode;
 import pl.marcinchwedczuk.mobiviewer.gui.App;
 
 import java.nio.ByteBuffer;
@@ -46,6 +47,16 @@ public class RealFileIT {
         TableView<?> fields = robot.lookup(".fields-table").queryTableView();
         assertThat(fields.getItems()).hasSize(14);
         assertThat(fields.getItems().getFirst().toString()).contains("\"Tiny_Book\"");
+    }
+
+    @Test
+    public void double_click_in_record_list_goes_to_the_record() {
+        robot.clickOn(robot.lookup(".structure-tree .tree-cell").match(hasText("Record List (1)")).queryLabeled());
+        robot.doubleClickOn(robot.lookup(".data-table .table-row-cell").nth(0).queryAs(javafx.scene.Node.class));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        TreeView<StructureNode> tree = robot.lookup(".structure-tree").queryAs(TreeView.class);
+        assertThat(tree.getSelectionModel().getSelectedItem().getValue().title()).isEqualTo("Record 0");
     }
 
     /** Header + one 4-byte record. */

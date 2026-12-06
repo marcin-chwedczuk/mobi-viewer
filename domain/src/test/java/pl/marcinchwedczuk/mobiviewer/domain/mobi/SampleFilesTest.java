@@ -6,6 +6,7 @@ import org.junit.jupiter.api.TestFactory;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.BinaryContent;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.Field;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.HeaderContent;
+import pl.marcinchwedczuk.mobiviewer.domain.structure.TableContent;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureNode;
 
 import java.io.IOException;
@@ -33,6 +34,8 @@ class SampleFilesTest {
             assertAllHeaderFieldsHaveHelp(root);
             assertNoErrors(root);
             assertRecordsFullyCovered(root);
+            assertLinksLeadToNodes(root, root);
+            assertTablesHaveHelp(root);
         }));
     }
 
@@ -73,6 +76,28 @@ class SampleFilesTest {
                     .isEqualTo(record.baseOffset() + record.data().remaining());
         }
         node.children().forEach(SampleFilesTest::assertRecordsFullyCovered);
+    }
+
+    /** Every field or table row pointing to a record must lead to the node of that record. */
+    private static void assertLinksLeadToNodes(StructureNode root, StructureNode node) {
+        if (node.content() instanceof HeaderContent header) {
+            for (Field f : header.fields()) {
+                f.targetRecord().ifPresent(r -> assertThat(root.findRecord(r))
+                        .as("%s / %s points to record %d", node.title(), f.name(), r).isPresent());
+            }
+        }
+        if (node.content() instanceof TableContent table) {
+            table.rowRecords().forEach(r -> r.ifPresent(i -> assertThat(root.findRecord(i))
+                    .as("%s row points to record %d", node.title(), i).isPresent()));
+        }
+        node.children().forEach(c -> assertLinksLeadToNodes(root, c));
+    }
+
+    private static void assertTablesHaveHelp(StructureNode node) {
+        if (node.content() instanceof TableContent table) {
+            assertThat(table.helpHtml()).as("help for table %s", node.title()).isNotBlank();
+        }
+        node.children().forEach(SampleFilesTest::assertTablesHaveHelp);
     }
 
     private static void assertAllHeaderFieldsHaveHelp(StructureNode node) {

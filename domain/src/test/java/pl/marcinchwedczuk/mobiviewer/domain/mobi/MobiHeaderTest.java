@@ -89,4 +89,37 @@ class MobiHeaderTest {
         assertThat(HelpCatalog.load(MobiHeader.class, "MobiHeader.help").fieldNames())
                 .containsExactlyInAnyOrderElementsOf(parsed);
     }
+
+    @Test
+    void record_fields_link_to_their_records() throws Exception {
+        MobiHeader header = parse(new HeaderRecordBuilder().fileVersion(8).fdstRecord(5).ncxIndex(7).build(), 10);
+
+        assertThat(field(header, "FDST Record").targetRecord()).hasValue(15);
+        assertThat(field(header, "FDST Record").value()).isEqualTo("5 \u2192 record 15");
+        assertThat(field(header, "NCX Index").targetRecord()).hasValue(17);
+        assertThat(field(header, "DRM Offset").targetRecord()).isEmpty();
+    }
+
+    @Test
+    void unused_record_fields_have_no_link() throws Exception {
+        // The builder leaves the Huffman Record Offset and Count at 0.
+        MobiHeader header = parse(new HeaderRecordBuilder().fileVersion(8).build(), 10);
+
+        Field huffman = field(header, "Huffman Record Offset");
+        assertThat(huffman.value()).isEqualTo("0 (not used)");
+        assertThat(huffman.targetRecord()).isEmpty();
+        assertThat(field(header, "FDST Record").value()).isEqualTo("none (0xFFFFFFFF)");
+        assertThat(field(header, "FDST Record").targetRecord()).isEmpty();
+    }
+
+    @Test
+    void huffman_offset_without_records_is_not_used() throws Exception {
+        MobiHeader header = parse(new HeaderRecordBuilder().fileVersion(6).huffman(5, 0).build(), 0);
+
+        assertThat(field(header, "Huffman Record Offset").value()).isEqualTo("5 (not used: Huffman Record Count is 0)");
+        assertThat(field(header, "Huffman Record Offset").targetRecord()).isEmpty();
+        assertThat(parse(new HeaderRecordBuilder().fileVersion(6).huffman(5, 2).build(), 0)
+                .fields().stream().filter(f -> f.name().equals("Huffman Record Offset")).findFirst().orElseThrow()
+                .targetRecord()).hasValue(5);
+    }
 }

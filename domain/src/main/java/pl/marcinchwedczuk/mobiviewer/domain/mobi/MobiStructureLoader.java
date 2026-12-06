@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 
 /**
@@ -250,7 +251,7 @@ public final class MobiStructureLoader implements StructureLoader {
             Kf8Parts parts = Kf8Parts.build(skeletons.get(), fragments.get(), flow0, charset);
 
             List<StructureNode> children = new ArrayList<>();
-            children.add(StructureNode.leaf("Part List", parts.table()));
+            children.add(StructureNode.leaf("Part List", parts.table().withHelp(TableHelp.get("Part List"))));
             parts.problems().forEach(p -> children.add(StructureNode.leaf("Error", new EmptyContent(p))));
             for (Kf8Parts.Part part : parts.parts()) {
                 children.add(StructureNode.leaf("part%04d.html".formatted(part.number()),
@@ -302,7 +303,7 @@ public final class MobiStructureLoader implements StructureLoader {
                 part.problem().ifPresent(p -> parts.add(unsupported.isPresent() && part.layout().isPresent()
                         ? StructureNode.leaf("Decompressed Text", new EmptyContent(p))
                         : StructureNode.leaf("Error", new EmptyContent(p))));
-                children.add(new StructureNode(raw.title(), raw.content(), parts));
+                children.add(raw.withChildren(parts));
             }
             return StructureNode.group("Text Records (%,d)".formatted(textCount), children);
         }
@@ -326,7 +327,8 @@ public final class MobiStructureLoader implements StructureLoader {
         private static StructureNode indexNode(PalmDatabase db, MobiIndex index, String[] labels) {
             List<StructureNode> children = new ArrayList<>();
             if (index.parts().getFirst().indx().isPresent()) {
-                children.add(StructureNode.leaf("Entries (%,d)".formatted(index.entries().size()), index.entriesTable()));
+                children.add(StructureNode.leaf("Entries (%,d)".formatted(index.entries().size()),
+                        index.entriesTable().withHelp(TableHelp.entries(index.kind()))));
             }
             index.errors().forEach(e -> children.add(StructureNode.leaf("Error", new EmptyContent(e))));
             for (MobiIndex.Part part : index.parts()) {
@@ -334,9 +336,9 @@ public final class MobiStructureLoader implements StructureLoader {
                 List<StructureNode> parts = new ArrayList<>();
                 part.indx().ifPresent(r -> parts.add(StructureNode.leaf("Record Layout", new HeaderContent(r.fields()))));
                 part.cncx().ifPresent(c -> parts.add(
-                        StructureNode.leaf("Strings (%,d)".formatted(c.strings().size()), c.table())));
+                        StructureNode.leaf("Strings (%,d)".formatted(c.strings().size()), c.table().withHelp(TableHelp.get("Strings")))));
                 part.problem().ifPresent(p -> parts.add(StructureNode.leaf("Error", new EmptyContent(p))));
-                children.add(new StructureNode(raw.title(), raw.content(), parts));
+                children.add(raw.withChildren(parts));
             }
             int last = index.firstRecord() + index.recordCount() - 1;
             String records = last == index.firstRecord()
@@ -354,14 +356,15 @@ public final class MobiStructureLoader implements StructureLoader {
                 if (cdicIndex < 0 && dictionary.huff().isPresent()) {
                     HuffRecord huff = dictionary.huff().get();
                     parts.add(StructureNode.leaf("HUFF Header", new HeaderContent(huff.fields())));
-                    parts.add(StructureNode.leaf("Cache Table", huff.cacheTable()));
-                    parts.add(StructureNode.leaf("Base Table", huff.baseTable()));
+                    parts.add(StructureNode.leaf("Cache Table", huff.cacheTable().withHelp(TableHelp.get("Cache Table"))));
+                    parts.add(StructureNode.leaf("Base Table", huff.baseTable().withHelp(TableHelp.get("Base Table"))));
                 } else if (cdicIndex >= 0 && cdicIndex < dictionary.cdics().size()) {
                     CdicRecord cdic = dictionary.cdics().get(cdicIndex);
                     parts.add(StructureNode.leaf("CDIC Header", new HeaderContent(cdic.fields())));
-                    parts.add(StructureNode.leaf("Phrases (%,d)".formatted(cdic.phrases().size()), cdic.phraseTable()));
+                    parts.add(StructureNode.leaf("Phrases (%,d)".formatted(cdic.phrases().size()),
+                            cdic.phraseTable().withHelp(TableHelp.get("Phrases"))));
                 }
-                children.add(new StructureNode(raw.title(), raw.content(), parts));
+                children.add(raw.withChildren(parts));
             }
             return StructureNode.group("HUFF/CDIC Dictionary (%d)".formatted(dictionary.count()), children);
         }
@@ -376,7 +379,7 @@ public final class MobiStructureLoader implements StructureLoader {
             for (String e : errors) headers.add(StructureNode.leaf("Error", new EmptyContent("Cannot parse headers: " + e)));
 
             StructureNode raw = recordNode(db, start, "");
-            return new StructureNode("Record " + start, raw.content(), headers);
+            return new StructureNode("Record " + start, raw.content(), headers).withRecord(start);
         }
     }
 
@@ -386,14 +389,14 @@ public final class MobiStructureLoader implements StructureLoader {
         NodeContent content = e.problem().isPresent()
                 ? new EmptyContent("Record %d has an invalid offset (%s).".formatted(index, e.problem().get()))
                 : new BinaryContent(e.offset(), db.recordData(index));
-        return StructureNode.leaf(title, content);
+        return StructureNode.leaf(title, content).withRecord(index);
     }
 
     /** A record with the children that show its layout and decoded content. */
     private static StructureNode detailedRecordNode(PalmDatabase db, int index, String label, RecordKind kind,
                                                     RecordDetails.Context context) {
         StructureNode raw = recordNode(db, index, label);
-        return new StructureNode(raw.title(), raw.content(), RecordDetails.children(db, index, kind, context));
+        return raw.withChildren(RecordDetails.children(db, index, kind, context));
     }
 
     private static TableContent recordList(PalmDatabase db, String[] labels) {
@@ -407,6 +410,8 @@ public final class MobiStructureLoader implements StructureLoader {
                     Integer.toString(e.uniqueId()),
                     e.problem().map(p -> "INVALID: " + p).orElse(labels[e.index()])));
         }
-        return new TableContent(List.of("#", "Offset", "Size", "Attributes", "Unique ID", "Content"), rows);
+        return new TableContent(List.of("#", "Offset", "Size", "Attributes", "Unique ID", "Content"), rows)
+                .withHelp(TableHelp.get("Record List"))
+                .withRowRecords(db.records().stream().map(e -> OptionalInt.of(e.index())).toList());
     }
 }

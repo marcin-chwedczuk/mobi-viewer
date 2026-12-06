@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <?import javafx.scene.control.*?>
-<TableView fx:id="root" styleClass="data-table" xmlns="http://javafx.com/javafx/" xmlns:fx="http://javafx.com/fxml/"
+<?import javafx.scene.text.TextFlow?>
+<SplitPane fx:id="root" orientation="VERTICAL" dividerPositions="0.8" styleClass="table-data-view" xmlns="http://javafx.com/javafx/" xmlns:fx="http://javafx.com/fxml/"
            fx:controller="pl.marcinchwedczuk.mobiviewer.gui.detail.table.TableDataView">
-    <placeholder><Label text="No rows"/></placeholder>
-</TableView>
+    <TableView fx:id="table" styleClass="data-table">
+        <placeholder><Label text="No rows"/></placeholder>
+    </TableView>
+    <ScrollPane fitToWidth="true" styleClass="help-pane">
+        <TextFlow fx:id="helpFlow" styleClass="help-text"/>
+    </ScrollPane>
+</SplitPane>

@@ -9,6 +9,7 @@ import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.TransferMode;
@@ -52,6 +53,7 @@ public class MainWindow {
     @FXML private StackPane detailContainer;
     @FXML private ProgressIndicator loadingIndicator;
     @FXML private Label statusLabel;
+    @FXML private MenuItem backMenuItem;
 
     private MainWindowViewModel viewModel;
     private Stage stage;
@@ -82,6 +84,7 @@ public class MainWindow {
         statusLabel.textProperty().bind(viewModel.statusProperty());
         loadingIndicator.visibleProperty().bind(viewModel.loadingProperty());
         loadingIndicator.managedProperty().bind(viewModel.loadingProperty());
+        backMenuItem.disableProperty().bind(viewModel.canGoBackProperty().not());
 
         viewModel.rootProperty().subscribe(node -> structureTree.setRoot(node == null ? null : toTreeItem(node)));
 
@@ -109,6 +112,8 @@ public class MainWindow {
         for (TreeItem<StructureNode> p = item.getParent(); p != null; p = p.getParent()) p.setExpanded(true);
         item.setExpanded(true);
         structureTree.getSelectionModel().select(item);
+        int row = structureTree.getRow(item);
+        if (row >= 0) structureTree.scrollTo(Math.max(0, row - 3));
     }
 
     private static TreeItem<StructureNode> findItem(TreeItem<StructureNode> item, StructureNode node) {
@@ -136,6 +141,11 @@ public class MainWindow {
             lastDirectory = file.getParentFile();
             viewModel.openFile(file.toPath());
         }
+    }
+
+    @FXML
+    private void onBack() {
+        viewModel.goBack();
     }
 
     @FXML

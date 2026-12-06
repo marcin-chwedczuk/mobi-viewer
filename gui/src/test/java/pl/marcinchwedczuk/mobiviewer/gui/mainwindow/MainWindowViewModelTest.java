@@ -125,4 +125,47 @@ class MainWindowViewModelTest {
         assertThat(vm.rootProperty().get()).isSameAs(second);
         assertThat(vm.loadingProperty().get()).isFalse();
     }
+
+    @Test
+    void links_go_to_record_nodes_and_back() throws IOException {
+        StructureNode record3 = StructureNode.leaf("Record 3", new BinaryContent(0, ByteBuffer.allocate(4))).withRecord(3);
+        StructureNode root = StructureNode.group("book.mobi", List.of(HEADER, StructureNode.group("Images", List.of(record3))));
+        var vm = viewModel(file -> root, SAME_THREAD);
+        vm.openFile(file("book.mobi")).join();
+        vm.selectedNodeProperty().set(HEADER);
+
+        assertThat(vm.canGoBackProperty().get()).isFalse();
+        vm.goToRecord(3);
+        assertThat(vm.selectedNodeProperty().get()).isSameAs(record3);
+        assertThat(vm.canGoBackProperty().get()).isTrue();
+
+        vm.goBack();
+        assertThat(vm.selectedNodeProperty().get()).isSameAs(HEADER);
+        assertThat(vm.canGoBackProperty().get()).isFalse();
+    }
+
+    @Test
+    void link_to_missing_record_is_explained_in_status() throws IOException {
+        var vm = viewModel(file -> ROOT, SAME_THREAD);
+        vm.openFile(file("book.mobi")).join();
+        vm.selectedNodeProperty().set(HEADER);
+
+        vm.goToRecord(99);
+        assertThat(vm.selectedNodeProperty().get()).isSameAs(HEADER);
+        assertThat(vm.statusProperty().get()).isEqualTo("Record 99 does not exist in this file.");
+    }
+
+    @Test
+    void header_links_use_the_navigator() throws IOException {
+        StructureNode record3 = StructureNode.leaf("Record 3", new BinaryContent(0, ByteBuffer.allocate(4))).withRecord(3);
+        StructureNode linked = StructureNode.leaf("Header", new HeaderContent(List.of(
+                new Field("FDST Record", 0, ByteBuffer.wrap(new byte[4]), "3", "").withTargetRecord(3))));
+        var vm = viewModel(file -> StructureNode.group("book.mobi", List.of(linked, record3)), SAME_THREAD);
+        vm.openFile(file("book.mobi")).join();
+        vm.selectedNodeProperty().set(linked);
+
+        HeaderViewModel header = (HeaderViewModel) vm.detailProperty().get();
+        header.follow(header.fields().getFirst());
+        assertThat(vm.selectedNodeProperty().get()).isSameAs(record3);
+    }
 }

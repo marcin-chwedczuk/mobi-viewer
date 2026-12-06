@@ -3,11 +3,12 @@ package pl.marcinchwedczuk.mobiviewer.gui.detail.header;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.Field;
 
 import java.util.HexFormat;
+import java.util.OptionalInt;
 
 /**
  * A header field formatted for display in the four-column fields table.
  */
-public record FieldRow(String offset, String name, String value, String raw, String helpHtml) {
+public record FieldRow(String offset, String name, String value, String raw, String helpHtml, OptionalInt target) {
     /** Longer raw values are truncated, the full bytes are available in the hex view. */
     static final int MAX_RAW_BYTES = 16;
 
@@ -23,6 +24,7 @@ public record FieldRow(String offset, String name, String value, String raw, Str
                 field.name(),
                 field.value(),
                 rawText,
-                field.helpHtml());
+                field.helpHtml(),
+                field.targetRecord());
     }
 }
