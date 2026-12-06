@@ -5,6 +5,7 @@ import pl.marcinchwedczuk.mobiviewer.gui.detail.DetailViewModel;
 import pl.marcinchwedczuk.mobiviewer.gui.detail.DetailViewModels;
 import pl.marcinchwedczuk.mobiviewer.gui.detail.empty.EmptyViewModel;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureLoader;
+import pl.marcinchwedczuk.mobiviewer.domain.structure.NodeFiles;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureNode;
 
 import java.io.IOException;
@@ -110,6 +111,38 @@ public final class MainWindowViewModel {
         if (history.isEmpty()) return;
         selectedNode.set(history.removeLast());
         canGoBack.set(!history.isEmpty());
+    }
+
+    /**
+     * Saves the file shown by the node (see {@link StructureNode#fileName()}) in the background.
+     * Must be called on the UI thread.
+     */
+    public CompletableFuture<Void> saveNode(StructureNode node, Path target) {
+        if (!canSave(node)) return CompletableFuture.completedFuture(null);
+        return CompletableFuture
+                .supplyAsync(() -> {
+                    try {
+                        byte[] bytes = NodeFiles.bytes(node.content()).orElseThrow();
+                        Files.write(target, bytes);
+                        return bytes.length;
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                }, backgroundExecutor)
+                .handleAsync((length, error) -> {
+                    if (error != null) {
+                        Throwable cause = unwrap(error);
+                        errorReporter.reportError("Cannot save " + target.getFileName() + ": " + cause.getMessage(), cause);
+                    } else {
+                        status.set("Saved %s (%,d bytes)".formatted(target.toAbsolutePath(), length));
+                    }
+                    return null;
+                }, uiExecutor);
+    }
+
+    /** Whether the node is a file that {@link #saveNode} can save. */
+    public static boolean canSave(StructureNode node) {
+        return node != null && node.fileName().isPresent() && NodeFiles.hasBytes(node.content());
     }
 
     private record Loaded(StructureNode root, String status) { }

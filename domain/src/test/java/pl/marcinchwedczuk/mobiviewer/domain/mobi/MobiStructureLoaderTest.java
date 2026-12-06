@@ -39,6 +39,7 @@ class MobiStructureLoaderTest {
         StructureNode text = child(section, "Text Records (2)");
         assertThat(titles(text)).containsExactly("Book Text", "Record 1 — Text", "Record 2 — Text");
         assertThat(((TextContent) child(text, "Book Text").content()).text()).isEqualTo("text 1");
+        assertThat(child(text, "Book Text").fileName()).hasValue("book.html");
         assertThat(titles(child(text, "Record 1 — Text"))).containsExactly("Record Layout", "Decompressed Text");
         assertThat(titles(child(section, "Images (2)"))).containsExactly("Record 3 — JPEG", "Record 4 — JPEG");
 
@@ -389,6 +390,8 @@ class MobiStructureLoaderTest {
         StructureNode image = child(child(section, "Images (1)"), "Record 2 — JPEG");
         assertThat(titles(image)).containsExactly("Image");
         assertThat(((ImageContent) child(image, "Image").content()).format()).isEqualTo(ImageFormat.JPEG);
+        assertThat(child(image, "Image").fileName()).hasValue("image00002.jpg");
+        assertThat(image.fileName()).isEmpty();
         assertThat(titles(child(section, "Record 3 — FLIS"))).containsExactly("Record Layout");
         assertThat(titles(child(section, "Record 4 — EOF"))).containsExactly("Record Layout");
     }
@@ -404,6 +407,9 @@ class MobiStructureLoaderTest {
         StructureNode fdst = child(child(root, "KF8"), "Record 2 — FDST");
         assertThat(titles(fdst)).containsExactly("Record Layout", "Flow 0 — HTML", "Flow 1 — CSS");
         assertThat(((TextContent) child(fdst, "Flow 1 — CSS").content()).text()).isEqualTo("p {}");
+        assertThat(child(fdst, "Flow 1 — CSS").fileName()).hasValue("flow0001.css");
+        assertThat(child(fdst, "Flow 0 — HTML").fileName()).isEmpty();
+        assertThat(child(child(child(root, "KF8"), "Text Records (1)"), "Book Text").fileName()).isEmpty(); // all flows together
     }
 
     @Test
@@ -453,6 +459,7 @@ class MobiStructureLoaderTest {
         assertThat(titles(section)).contains("XHTML Parts (1)");
         StructureNode parts = child(section, "XHTML Parts (1)");
         assertThat(titles(parts)).containsExactly("Part List", "part0000.html");
+        assertThat(child(parts, "part0000.html").fileName()).hasValue("part0000.html");
         assertThat(((TextContent) child(parts, "part0000.html").content()).text())
                 .isEqualTo("<html><body><p>A</p></body></html>");
     }

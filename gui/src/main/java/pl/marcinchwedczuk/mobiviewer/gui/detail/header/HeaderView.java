@@ -34,6 +34,7 @@ public class HeaderView implements DetailView<HeaderViewModel> {
         setUpColumn(valueColumn, FieldRow::value);
         valueColumn.setCellFactory(column -> new ValueCell());
         setUpColumn(rawColumn, FieldRow::raw);
+        pl.marcinchwedczuk.mobiviewer.gui.detail.TableCopy.install(fieldsTable, java.util.Map.of(rawColumn, FieldRow::fullRaw));
 
         // Keep the help pane at its size when the window is resized.
         SplitPane.setResizableWithParent(root.getItems().get(1), false);

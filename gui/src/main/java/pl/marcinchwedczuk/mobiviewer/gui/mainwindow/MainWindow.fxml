@@ -8,6 +8,7 @@
         <MenuBar useSystemMenuBar="true">
             <Menu text="_File">
                 <MenuItem fx:id="openMenuItem" text="_Open…" onAction="#onOpen" accelerator="Shortcut+O"/>
+                <MenuItem fx:id="saveMenuItem" text="_Save Selected As…" onAction="#onSaveAs" accelerator="Shortcut+S"/>
                 <SeparatorMenuItem/>
                 <MenuItem text="_Quit" onAction="#onQuit" accelerator="Shortcut+Q"/>
             </Menu>

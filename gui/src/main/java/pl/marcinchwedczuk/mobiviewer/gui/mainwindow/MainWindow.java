@@ -9,6 +9,7 @@ import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.control.Label;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.input.DragEvent;
@@ -55,23 +56,35 @@ public class MainWindow {
     @FXML private ProgressIndicator loadingIndicator;
     @FXML private Label statusLabel;
     @FXML private MenuItem backMenuItem;
+    @FXML private MenuItem saveMenuItem;
 
     private MainWindowViewModel viewModel;
     private Stage stage;
     private File lastDirectory;
+    private File lastSaveDirectory;
 
     @FXML
     private void initialize() {
         SplitPane.setResizableWithParent(structureTree, false);
         structureTree.setCellFactory(tree -> new TreeCell<>() {
+            private final MenuItem saveItem = new MenuItem("Save As…");
+            private final ContextMenu menu = new ContextMenu(saveItem);
+            {
+                saveItem.setOnAction(e -> {
+                    if (getItem() != null) saveAs(getItem());
+                });
+            }
+
             @Override
             protected void updateItem(StructureNode node, boolean empty) {
                 super.updateItem(node, empty);
                 if (empty || node == null) {
                     setText(null);
                     setGraphic(null);
+                    setContextMenu(null);
                     return;
                 }
+                setContextMenu(MainWindowViewModel.canSave(node) ? menu : null);
                 setText(node.title());
                 FontIcon icon = new FontIcon(NodeIcons.iconFor(node, getTreeItem() != null && getTreeItem().getParent() == null));
                 icon.getStyleClass().add(NodeIcons.isError(node) ? "tree-icon-error" : "tree-icon");
@@ -94,6 +107,8 @@ public class MainWindow {
         loadingIndicator.visibleProperty().bind(viewModel.loadingProperty());
         loadingIndicator.managedProperty().bind(viewModel.loadingProperty());
         backMenuItem.disableProperty().bind(viewModel.canGoBackProperty().not());
+        saveMenuItem.disableProperty().bind(javafx.beans.binding.Bindings.createBooleanBinding(
+                () -> !MainWindowViewModel.canSave(viewModel.selectedNodeProperty().get()), viewModel.selectedNodeProperty()));
 
         viewModel.rootProperty().subscribe(node -> structureTree.setRoot(node == null ? null : toTreeItem(node)));
 
@@ -149,6 +164,34 @@ public class MainWindow {
         if (file != null) {
             lastDirectory = file.getParentFile();
             viewModel.openFile(file.toPath());
+        }
+    }
+
+    @FXML
+    private void onSaveAs() {
+        StructureNode node = viewModel.selectedNodeProperty().get();
+        if (MainWindowViewModel.canSave(node)) saveAs(node);
+    }
+
+    /** Asks where to save the file shown by the node; the suggested name is the one the parser made. */
+    private void saveAs(StructureNode node) {
+        String name = node.fileName().orElseThrow();
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Save " + node.title());
+        chooser.setInitialFileName(name);
+        int dot = name.lastIndexOf('.');
+        if (dot > 0) {
+            String extension = name.substring(dot + 1);
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
+                    extension.toUpperCase(java.util.Locale.ROOT) + " files (*." + extension + ")", "*." + extension));
+        }
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("All files", "*.*"));
+        if (lastSaveDirectory != null && lastSaveDirectory.isDirectory()) chooser.setInitialDirectory(lastSaveDirectory);
+
+        File file = chooser.showSaveDialog(stage);
+        if (file != null) {
+            lastSaveDirectory = file.getParentFile();
+            viewModel.saveNode(node, file.toPath());
         }
     }
 

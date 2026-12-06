@@ -222,7 +222,8 @@ public final class MobiStructureLoader implements StructureLoader {
             Optional<BookText> bookText = textCount == 0 ? Optional.empty() : Optional.of(BookText.read(
                     db, start + 1, textCount, palmDoc.orElseThrow(), mobi.map(MobiHeader::extraDataFlags).orElse(0L),
                     expectedTextLength(db), decompressor(dictionary), unsupported));
-            bookText.ifPresent(t -> children.add(textRecordsNode(db, textCount, labels, t, unsupported, charset)));
+            boolean kf8 = mobi.isPresent() && mobi.get().isKf8();
+            bookText.ifPresent(t -> children.add(textRecordsNode(db, textCount, labels, t, unsupported, charset, kf8)));
             bookText.flatMap(BookText::text).flatMap(text -> partsNode(db, text, charset)).ifPresent(children::add);
             var context = new RecordDetails.Context(palmDoc.map(PalmDocHeader::textLength).orElse(-1L),
                     bookText.flatMap(BookText::text), charset);
@@ -288,8 +289,8 @@ public final class MobiStructureLoader implements StructureLoader {
             children.add(StructureNode.leaf("Part List", parts.table().withHelp(TableHelp.get("Part List"))));
             parts.problems().forEach(p -> children.add(StructureNode.leaf("Error", new EmptyContent(p))));
             for (Kf8Parts.Part part : parts.parts()) {
-                children.add(StructureNode.leaf("part%04d.html".formatted(part.number()),
-                        new TextContent(part.html(), TextLanguage.HTML)));
+                String name = "part%04d.html".formatted(part.number());
+                children.add(StructureNode.leaf(name, new TextContent(part.html(), TextLanguage.HTML)).withFileName(name));
             }
             return Optional.of(StructureNode.group("XHTML Parts (%,d)".formatted(parts.parts().size()), children));
         }
@@ -318,14 +319,16 @@ public final class MobiStructureLoader implements StructureLoader {
         }
 
         private StructureNode textRecordsNode(PalmDatabase db, int textCount, String[] labels, BookText bookText,
-                                              Optional<String> unsupported, Charset charset) {
+                                              Optional<String> unsupported, Charset charset, boolean kf8) {
 
             List<StructureNode> children = new ArrayList<>();
             NodeContent text = bookText.text()
                     .<NodeContent>map(bytes -> new TextContent(new String(bytes, charset), TextLanguage.HTML))
                     .orElseGet(() -> new EmptyContent(unsupported.orElse(
                             "The book text is not available, some text records could not be decompressed.")));
-            children.add(StructureNode.leaf("Book Text", text));
+            StructureNode textNode = StructureNode.leaf("Book Text", text);
+            // In KF8 the text is all flows together; its files are the XHTML parts and the flows.
+            children.add(text instanceof TextContent && !kf8 ? textNode.withFileName("book.html") : textNode);
             for (String problem : bookText.problems()) children.add(StructureNode.leaf("Error", new EmptyContent(problem)));
 
             for (BookText.Part part : bookText.records()) {

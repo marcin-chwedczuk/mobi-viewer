@@ -38,6 +38,34 @@ class MainWindowViewModelTest {
     }
 
     @Test
+    void file_nodes_are_saved_with_their_bytes() throws IOException {
+        var vm = viewModel(file -> ROOT, SAME_THREAD);
+        StructureNode image = StructureNode.leaf("Image", new ImageContent(ByteBuffer.wrap(new byte[] { 7, 8, 9 }), ImageFormat.PNG))
+                .withFileName("image00003.png");
+        Path target = tempDir.resolve("saved.png");
+
+        assertThat(MainWindowViewModel.canSave(image)).isTrue();
+        assertThat(MainWindowViewModel.canSave(HEADER)).isFalse();
+        assertThat(MainWindowViewModel.canSave(null)).isFalse();
+        vm.saveNode(image, target).join();
+
+        assertThat(Files.readAllBytes(target)).containsExactly(7, 8, 9);
+        assertThat(vm.statusProperty().get()).startsWith("Saved ").endsWith("saved.png (3 bytes)");
+        assertThat(errors).isEmpty();
+    }
+
+    @Test
+    void save_errors_are_reported() {
+        var vm = viewModel(file -> ROOT, SAME_THREAD);
+        StructureNode text = StructureNode.leaf("part0000.html", new TextContent("<p>", TextLanguage.HTML))
+                .withFileName("part0000.html");
+
+        vm.saveNode(text, tempDir.resolve("no-such-dir").resolve("part.html")).join();
+
+        assertThat(errors).singleElement().asString().startsWith("Cannot save part.html");
+    }
+
+    @Test
     void initially_shows_open_file_hint() {
         var vm = viewModel(file -> ROOT, SAME_THREAD);
 

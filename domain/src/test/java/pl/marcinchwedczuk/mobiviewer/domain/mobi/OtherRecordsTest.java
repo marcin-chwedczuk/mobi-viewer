@@ -158,6 +158,9 @@ class OtherRecordsTest {
         assertThat(font.problem()).isEmpty();
         assertThat(font.font()).hasValueSatisfying(f -> assertThat(f).isEqualTo(ttf));
         assertThat(FontRecord.fontType(font.font().get())).isEqualTo("TrueType");
+        assertThat(RecordDetails.fontExtension("TrueType")).isEqualTo("ttf");
+        assertThat(RecordDetails.fontExtension("OpenType (CFF)")).isEqualTo("otf");
+        assertThat(RecordDetails.fontExtension("unknown")).isEqualTo("bin");
         assertThat(font.fields()).extracting(Field::name).containsExactly("Identifier", "Decoded Size", "Flags",
                 "Data Offset", "XOR Key Length", "XOR Key Offset", "XOR Key", "Font Data");
         assertThat(value(font.fields(), "Flags")).contains("zlib compressed").contains("XOR obfuscated");

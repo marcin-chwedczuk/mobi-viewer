@@ -45,7 +45,8 @@ final class RecordDetails {
         try {
             return switch (kind) {
                 case JPEG, PNG, GIF, BMP -> List.of(StructureNode.leaf("Image",
-                        new ImageContent(db.recordData(index), ImageFormat.valueOf(kind.name()))));
+                        new ImageContent(db.recordData(index), ImageFormat.valueOf(kind.name())))
+                        .withFileName("image%05d.%s".formatted(index, imageExtension(kind))));
                 case FLIS -> layout(SmallRecords.flis(file, start, end));
                 case FCIS -> layout(SmallRecords.fcis(file, start, end, context.textLength()));
                 case DATP -> layout(SmallRecords.datp(file, start, end));
@@ -58,7 +59,7 @@ final class RecordDetails {
                     yield List.of(layoutNode(resc.fields()),
                             StructureNode.leaf("Resources XML", new TextContent(resc.xml(), TextLanguage.XML)));
                 }
-                case FONT -> font(FontRecord.parse(file, start, end));
+                case FONT -> font(FontRecord.parse(file, start, end), index);
                 default -> List.of();
             };
         } catch (InvalidFileException e) {
@@ -91,16 +92,39 @@ final class RecordDetails {
             boolean svg = i > 0 && (trimmed.startsWith("<svg") || trimmed.startsWith("<?xml"));
             String kind = i == 0 ? "HTML" : svg ? "SVG" : "CSS";
             TextLanguage language = i == 0 ? TextLanguage.HTML : svg ? TextLanguage.XML : TextLanguage.CSS;
-            nodes.add(StructureNode.leaf("Flow %d — %s".formatted(i, kind), new TextContent(content, language)));
+            StructureNode node = StructureNode.leaf("Flow %d — %s".formatted(i, kind), new TextContent(content, language));
+            // Flow 0 is the raw HTML of the whole book; its files are the XHTML parts.
+            nodes.add(i == 0 ? node : node.withFileName("flow%04d.%s".formatted(i, svg ? "svg" : "css")));
         }
         return nodes;
     }
 
-    private static List<StructureNode> font(FontRecord font) {
+    private static String imageExtension(RecordKind kind) {
+        return switch (kind) {
+            case JPEG -> "jpg";
+            case PNG -> "png";
+            case GIF -> "gif";
+            default -> "bmp";
+        };
+    }
+
+    /** E.g. {@code ttf} for a TrueType font; {@code bin} when the format is not known. */
+    static String fontExtension(String type) {
+        return switch (type) {
+            case "TrueType" -> "ttf";
+            case "OpenType (CFF)" -> "otf";
+            case "WOFF" -> "woff";
+            case "WOFF2" -> "woff2";
+            default -> "bin";
+        };
+    }
+
+    private static List<StructureNode> font(FontRecord font, int index) {
         List<StructureNode> nodes = new ArrayList<>(List.of(layoutNode(font.fields())));
         font.font().ifPresent(bytes -> nodes.add(StructureNode.leaf(
                 "Decoded Font (%s)".formatted(FontRecord.fontType(bytes)),
-                new FontContent(ByteBuffer.wrap(bytes), FontRecord.fontType(bytes)))));
+                new FontContent(ByteBuffer.wrap(bytes), FontRecord.fontType(bytes)))
+                .withFileName("font%05d.%s".formatted(index, fontExtension(FontRecord.fontType(bytes))))));
         font.problem().ifPresent(p -> nodes.add(StructureNode.leaf("Error", new EmptyContent(p))));
         return nodes;
     }

@@ -24,6 +24,7 @@ public class TableDataView implements DetailView<TableDataViewModel> {
     @FXML
     private void initialize() {
         SplitPane.setResizableWithParent(root.getItems().get(1), false);
+        pl.marcinchwedczuk.mobiviewer.gui.detail.TableCopy.install(table);
         table.setRowFactory(t -> {
             TableRow<List<String>> row = new TableRow<>();
             row.setOnMouseClicked(e -> {

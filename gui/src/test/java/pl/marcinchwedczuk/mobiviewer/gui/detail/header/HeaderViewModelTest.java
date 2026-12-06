@@ -19,9 +19,15 @@ class HeaderViewModelTest {
     @Test
     void formats_fields_for_display() {
         assertThat(vm.fields()).first().isEqualTo(
-                new FieldRow("00000CC0", "Compression", "2 (PalmDOC)", "00 02", "<p>Compression</p>", OptionalInt.empty()));
+                new FieldRow("00000CC0", "Compression", "2 (PalmDOC)", "00 02", "<p>Compression</p>", OptionalInt.empty(),
+                        ByteBuffer.wrap(new byte[] { 0, 2 })));
         assertThat(vm.fields().get(1).raw())
                 .isEqualTo("00 ".repeat(FieldRow.MAX_RAW_BYTES).trim() + " …");
+    }
+
+    @Test
+    void full_raw_value_has_all_bytes() {
+        assertThat(vm.fields().get(1).fullRaw()).isEqualTo("00 ".repeat(20).trim());
     }
 
     @Test
