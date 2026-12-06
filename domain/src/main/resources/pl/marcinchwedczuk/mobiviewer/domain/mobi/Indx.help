@@ -56,20 +56,37 @@ e.g. the labels of table of contents entries.</p>
 <p>Unknown, all zeros in all known files.</p>
 
 ## ORDT Count
-<p>Non-zero when the entry names are encoded with the ORDT character table. Used by dictionaries only.</p>
+<p>Unknown; <code>0</code> in all known files, including dictionaries that use ORDT tables.</p>
 
 ## ORDT Entry Count
-<p>Number of entries in each ORDT table.</p>
+<p>Number of entries in each of the two ORDT tables, or <code>0</code> when there are none. Only dictionary
+indexes have ORDT tables; their entry names are then sequences of 16-bit codes. A code below this number
+stands for the character at that position of ORDT2, any other code for the Unicode character with
+that number (for example <code>0x20AC</code> for €). The decoded names are shown in the entries table,
+the tables themselves under <b>Character Table</b>.</p>
 
 ## ORDT1 Offset
-<p>Offset of the first ORDT table (8-bit values).</p>
+<p>Offset of the first ORDT table: <code>ORDT</code> followed by one 16-bit value per code. The values
+are probably sort weights; they are not needed to read the index.</p>
 
 ## ORDT2 Offset
-<p>Offset of the second ORDT table (16-bit characters). An entry name byte <i>n</i> stands for the
-<i>n</i>-th character of this table.</p>
+<p>Offset of the second ORDT table: <code>ORDT</code> followed by the Unicode character of each code
+(16 bits each).</p>
 
-## TAGX Offset
-<p>Offset of the TAGX section, in the primary record only (<code>0</code> in data records).</p>
+## Index Name Offset
+<p>Offset of the index name, which follows the fixed part of the header (<code>192</code>). Ordinary
+books have no name; there the field is <code>192</code> too, which is easy to mistake for the TAGX
+offset: the TAGX section starts right after the header, at <i>Header Length</i>.</p>
+
+## Index Name Length
+<p>Length of the index name, <code>0</code> when there is none. Dictionaries name their orthographic
+index, e.g. <code>dic</code> or <code>headword</code>.</p>
+
+## Unknown 0xBC
+<p>Unknown, zero in all known files.</p>
+
+## Index Name
+<p>Name of the index (ASCII). Included in <i>Header Length</i>.</p>
 
 ## Unknown (rest of header)
 <p>Header bytes after the known fields.</p>
@@ -114,3 +131,19 @@ numbers (7 bits per byte, the last byte has the high bit set).</p>
 ## IDXT Offsets
 <p>2-byte offsets, from the start of the record, of the entries (data records) or of the index
 record descriptors (primary record).</p>
+
+## ORDT1
+<p>Signature <code>ORDT</code> of the first ORDT table.</p>
+
+## ORDT1 Values
+<p>One 16-bit value per code, probably the sort order of the characters.</p>
+
+## ORDT2
+<p>Signature <code>ORDT</code> of the second ORDT table.</p>
+
+## ORDT2 Characters
+<p>The Unicode character of each code used in entry names (16 bits each).</p>
+
+## Unknown Section
+<p>A section of unknown format after the known parts of the record. Some dictionaries have a section
+named <code>SPL1</code> here.</p>

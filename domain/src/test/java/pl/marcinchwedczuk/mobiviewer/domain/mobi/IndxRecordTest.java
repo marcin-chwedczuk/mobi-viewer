@@ -146,12 +146,63 @@ class IndxRecordTest {
     }
 
     @Test
+    void dictionary_index_has_name_and_names_decoded_with_ordt() throws Exception {
+        // Codes: 0 unused, 1 'a', 2 'b', 3 'ä'; '€' is not in the table and is stored as U+20AC.
+        var index = new IndexBuilder().dictionary("dic", 0, 'a', 'b', '\u00E4')
+                .record().entry("ab", 0x01, 7).entry("b\u00E4a", 0x01, 8).entry("\u20AC", 0x01, 9);
+        byte[] bytes = index.primary();
+        IndxRecord primary = primary(bytes, IndexKind.ORTHOGRAPHIC);
+
+        assertThat(primary.header().headerLength()).isEqualTo(195);
+        assertThat(primary.header().name()).isEqualTo("dic");
+        assertThat(primary.tags()).hasSize(5);
+        assertThat(primary.descriptors()).containsExactly(new IndxRecord.Descriptor("\u20AC", 3));
+        assertThat(primary.ordt()).hasValueSatisfying(o -> {
+            assertThat(o.characters()).containsExactly(0, (int) 'a', (int) 'b', 0xE4);
+            assertThat(o.sortValues()).containsExactly(0, 10, 20, 30);
+            assertThat(o.table().rows().get(3)).containsExactly("3", "0x0003", "30", "U+00E4", "\u00E4");
+        });
+        assertThat(primary.fields()).extracting(Field::name).containsSubsequence(
+                "Index Name Offset", "Index Name Length", "Unknown 0xBC", "Index Name", "TAGX",
+                "IDXT", "Index Record Offsets", "ORDT1", "ORDT1 Values", "ORDT2", "ORDT2 Characters");
+        assertThat(primary.fields()).filteredOn(f -> f.name().equals("Index Name")).extracting(Field::value)
+                .containsExactly("\"dic\"");
+        assertFullyCovered(primary.fields(), bytes.length);
+
+        IndxRecord data = data(index.data(0), primary);
+        assertThat(data.entries()).extracting(IndxRecord.Entry::ident).containsExactly("ab", "b\u00E4a", "\u20AC");
+        assertThat(data.entries().get(1).values()).containsEntry(1, List.of(8L));
+    }
+
+    @Test
+    void section_after_ordt_tables_is_shown_by_its_name() throws Exception {
+        byte[] spl = new byte[16];
+        System.arraycopy("SPL1".getBytes(StandardCharsets.US_ASCII), 0, spl, 0, 4);
+        byte[] bytes = new IndexBuilder().dictionary("headword", 0, 'a').trailer(spl).record().entry("a", 0x01, 1).primary();
+        IndxRecord primary = primary(bytes, IndexKind.ORTHOGRAPHIC);
+
+        assertThat(primary.fields().getLast().name()).isEqualTo("Unknown Section");
+        assertThat(primary.fields().getLast().value()).isEqualTo("SPL1 section, 16 bytes (format not known)");
+        assertFullyCovered(primary.fields(), bytes.length);
+    }
+
+    @Test
+    void missing_ordt_table_is_an_error() {
+        byte[] bytes = new IndexBuilder().dictionary("dic", 0, 'a').record().entry("a", 0x01, 1).primary();
+        ByteBuffer.wrap(bytes).putInt(0xB0, 200); // ORDT2 offset pointing into the TAGX section
+        assertThatThrownBy(() -> primary(bytes, IndexKind.ORTHOGRAPHIC))
+                .hasMessage("The INDX header declares 2 ORDT entries, but there is no ORDT table at offset 200.");
+    }
+
+    @Test
     void help_entries_exist() {
         assertThat(HelpCatalog.load(IndxRecord.class, "Indx.help").fieldNames()).containsExactlyInAnyOrder(
                 "Identifier", "Header Length", "Unknown 0x08", "Index Type", "Unknown 0x10", "IDXT Offset",
                 "Index Record Count", "Entry Count", "Text Encoding", "Language", "Total Entry Count",
                 "ORDT Offset", "LIGT Offset", "LIGT Count", "CNCX Record Count", "Unknown 0x38",
-                "ORDT Count", "ORDT Entry Count", "ORDT1 Offset", "ORDT2 Offset", "TAGX Offset",
+                "ORDT Count", "ORDT Entry Count", "ORDT1 Offset", "ORDT2 Offset", "Index Name Offset",
+                "Index Name Length", "Unknown 0xBC", "Index Name", "ORDT1", "ORDT1 Values", "ORDT2", "ORDT2 Characters",
+                "Unknown Section",
                 "Unknown (rest of header)", "Unknown", "TAGX", "TAGX Length", "Control Byte Count", "TAGX Entry",
                 "Index Record", "Entry", "Padding", "IDXT", "IDXT Offsets");
     }

@@ -40,6 +40,16 @@ store each value twice.</p>
 <p>The guide: special places in the book such as the table of contents (<i>Type</i>
 <code>toc</code>) or the start of the text (<code>text</code>), with their title and position.</p>
 
+## Orthographic Entries
+<p>The headwords of a dictionary, in sort order. <i>Text Offset</i> is where the headword's article
+starts in the book text and <i>Text Length</i> its length (not all dictionaries store it).
+<i>Refers to Entry</i> is the headword another spelling points to (e.g. <code>1000fach</code> to
+<code>tausendfach</code>); such entries usually have no article of their own. <i>Inflection Groups</i>
+are entry numbers of the inflection index, which lists the inflected forms of the headword. Other
+tags are not known. Names are decoded with the ORDT tables (see <b>Character Table</b>) when the
+index has them. The meaning of these tags comes from examining sample dictionaries; it is not
+documented.</p>
+
 ## Index Entries
 <p>The entries of the index: their names and tag values. Tag meanings for this kind of index are not
 known, so tags are shown by number.</p>
@@ -52,3 +62,8 @@ CNCX record within its index times <code>0x10000</code>, plus the offset in the 
 <p>The XHTML parts (files) of the book, rebuilt from flow 0: skeleton name, start of the skeleton and end
 of its last fragment in flow 0, number of fragments, the <code>aid</code> of the first fragment, and the
 size of the rebuilt part.</p>
+
+## ORDT
+<p>The ORDT tables of a dictionary index. Entry names in this index are sequences of 16-bit codes:
+code <i>n</i> stands for the character in row <i>n</i>; codes not in the table are Unicode characters
+themselves. <i>ORDT1 Value</i> is the value of the first table for the code, probably its sort weight.</p>

@@ -15,6 +15,7 @@ final class HeaderRecordBuilder {
     private int huffmanOffset, huffmanCount;
     private int fdstRecord = 0xFFFF_FFFF;
     private int ncxIndex = 0xFFFF_FFFF;
+    private int orthographicIndex = 0;
     private int fragmentIndex = 0xFFFF_FFFF, skeletonIndex = 0xFFFF_FFFF;
     private int fileVersion = 6;
     private int mobiHeaderLength = 0x108;
@@ -32,6 +33,7 @@ final class HeaderRecordBuilder {
     HeaderRecordBuilder huffman(int offset, int count) { this.huffmanOffset = offset; this.huffmanCount = count; return this; }
     HeaderRecordBuilder fdstRecord(int relativeIndex) { this.fdstRecord = relativeIndex; return this; }
     HeaderRecordBuilder ncxIndex(int relativeIndex) { this.ncxIndex = relativeIndex; return this; }
+    HeaderRecordBuilder orthographicIndex(int relativeIndex) { this.orthographicIndex = relativeIndex; return this; }
     HeaderRecordBuilder fragmentIndex(int relativeIndex) { this.fragmentIndex = relativeIndex; return this; }
     HeaderRecordBuilder skeletonIndex(int relativeIndex) { this.skeletonIndex = relativeIndex; return this; }
     HeaderRecordBuilder fileVersion(int version) { this.fileVersion = version; return this; }
@@ -73,6 +75,7 @@ final class HeaderRecordBuilder {
             head.putInt(24, 2);                           // Mobi type
             head.putInt(28, 65001);                       // UTF-8
             head.putInt(36, fileVersion);
+            head.putInt(0x28, orthographicIndex);
             if (mobiHeaderLength >= 0x70 - 16) head.putInt(0x6C, firstImageRecord);
             if (mobiHeaderLength >= 0x84 - 16) head.putInt(0x80, withExth ? 0x50 : 0);
             if (mobiHeaderLength >= 0x78 - 16) head.putInt(0x70, huffmanOffset).putInt(0x74, huffmanCount);

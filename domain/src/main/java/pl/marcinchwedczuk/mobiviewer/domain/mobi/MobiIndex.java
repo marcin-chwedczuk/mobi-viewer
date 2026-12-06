@@ -41,6 +41,16 @@ public record MobiIndex(String name, IndexKind kind, int firstRecord, List<Part>
 
     public int recordCount() { return parts.size(); }
 
+    /** The ORDT tables of the primary record, used by dictionaries to encode entry names. */
+    public Optional<IndxRecord.Ordt> ordt() {
+        return parts.getFirst().indx().flatMap(IndxRecord::ordt);
+    }
+
+    /** The index name stored in the primary record (dictionaries), or empty. */
+    public String storedName() {
+        return parts.getFirst().indx().map(r -> r.header().name()).orElse("");
+    }
+
     public boolean contains(int index) {
         return index >= firstRecord && index < firstRecord + parts.size();
     }
@@ -77,9 +87,6 @@ public record MobiIndex(String name, IndexKind kind, int firstRecord, List<Part>
                     .formatted(dataCount, cncxCount, end - 1));
             dataCount = Math.min(dataCount, end - first - 1L);
             cncxCount = Math.min(cncxCount, end - first - 1L - dataCount);
-        }
-        if (h.ordtCount() > 0) {
-            errors.add("The index uses ORDT character tables, which are not supported; entry names may be shown wrongly.");
         }
 
         List<IndxRecord.Entry> entries = new ArrayList<>();
@@ -160,12 +167,20 @@ public record MobiIndex(String name, IndexKind kind, int firstRecord, List<Part>
             for (String t : tagOrder) {
                 int tag = Integer.parseInt(t);
                 List<Long> values = e.values().getOrDefault(tag, List.of());
-                row.add(values.stream().map(v -> kind.isCncxTag(tag) ? cncxValue(v) : Long.toString(v))
+                row.add(values.stream().map(v -> kind.isCncxTag(tag) ? cncxValue(v)
+                                : kind.isEntryTag(tag) ? entryValue(v) : Long.toString(v))
                         .collect(Collectors.joining(", ")));
             }
             rows.add(row);
         }
         return new TableContent(columns, rows);
+    }
+
+    /** E.g. {@code 86126 (tausendfach)}. */
+    private String entryValue(long number) {
+        return number < entries.size()
+                ? "%d (%s)".formatted(number, entries.get((int) number).ident())
+                : number + " (no such entry)";
     }
 
     private String cncxValue(long key) {

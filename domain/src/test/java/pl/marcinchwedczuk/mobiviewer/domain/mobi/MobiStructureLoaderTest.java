@@ -221,6 +221,26 @@ class MobiStructureLoaderTest {
     }
 
     @Test
+    void dictionary_headwords_are_decoded_with_character_table() throws Exception {
+        int[][] tags = { { 1, 1, 0x01, 0 }, { 22, 1, 0x02, 0 }, { 0, 0, 0, 1 } };
+        var ortho = new IndexBuilder().tags(tags).dictionary("dic", 0, 'a', 'b')
+                .record().entry("ab", 0x01, 0).entry("ba", 0x02, 0);
+        StructureNode root = MobiStructureLoader.build("dict.mobi", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().textRecordCount(1).textLength(4).orthographicIndex(2).build())
+                .record("text")
+                .record(ortho.primary()).record(ortho.data(0))
+                .build());
+
+        StructureNode index = child(child(root, "MOBI 6"), "Orthographic Index (records 2\u20133)");
+        assertThat(titles(index)).containsExactly("Entries (2)", "Character Table (3)", "Record 2 — INDX", "Record 3 — INDX");
+        TableContent entries = (TableContent) child(index, "Entries (2)").content();
+        assertThat(entries.columns()).containsExactly("#", "Headword", "Text Offset (tag 1)", "Refers to Entry (tag 22)");
+        assertThat(entries.rows()).containsExactly(List.of("0", "ab", "0", ""), List.of("1", "ba", "", "0 (ab)"));
+        assertThat(((TableContent) child(index, "Character Table (3)").content()).rows())
+                .extracting(row -> row.getLast()).containsExactly("", "a", "b");
+    }
+
+    @Test
     void index_inconsistencies_are_reported() throws Exception {
         IndexBuilder ncx = ncx().totalCount(5);
         StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()

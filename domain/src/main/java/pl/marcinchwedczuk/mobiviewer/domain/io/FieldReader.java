@@ -91,6 +91,14 @@ public final class FieldReader {
         return value;
     }
 
+    /** Copies the bytes at the current position into {@code dst} without reading a field. */
+    public void peek(byte[] dst) throws InvalidFileException {
+        if ((long) position + dst.length > limit) {
+            throw new InvalidFileException("Unexpected end of %s at offset 0x%08X.".formatted(structureName, position));
+        }
+        file.get(position, dst);
+    }
+
     /** Absolute offset of the next field. */
     public int position() {
         return position;

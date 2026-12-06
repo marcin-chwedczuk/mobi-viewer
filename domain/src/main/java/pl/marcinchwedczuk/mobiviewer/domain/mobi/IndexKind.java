@@ -24,18 +24,33 @@ enum IndexKind {
     GUIDE("Guide Index", "Type", Map.of(
             1, "Title", 6, "Position (fid, offset)"),
             Set.of(1)),
+    /**
+     * Dictionary headwords. Tag meanings were worked out from sample dictionaries: tag 1 positions land
+     * on the headword's article, tag 22 entries name the headword the entry refers to, and tag 42
+     * values are entry numbers of the inflection index.
+     */
+    ORTHOGRAPHIC("Orthographic Index", "Headword", Map.of(
+            1, "Text Offset", 2, "Text Length", 22, "Refers to Entry", 42, "Inflection Groups"),
+            Set.of(), Set.of(22)),
     OTHER("", "Name", Map.of(), Set.of());
 
     private final String headerField;
     private final String identColumn;
     private final Map<Integer, String> tagNames;
     private final Set<Integer> cncxTags;
+    private final Set<Integer> entryTags;
 
     IndexKind(String headerField, String identColumn, Map<Integer, String> tagNames, Set<Integer> cncxTags) {
+        this(headerField, identColumn, tagNames, cncxTags, Set.of());
+    }
+
+    IndexKind(String headerField, String identColumn, Map<Integer, String> tagNames, Set<Integer> cncxTags,
+              Set<Integer> entryTags) {
         this.headerField = headerField;
         this.identColumn = identColumn;
         this.tagNames = tagNames;
         this.cncxTags = cncxTags;
+        this.entryTags = entryTags;
     }
 
     static IndexKind forHeaderField(String name) {
@@ -60,4 +75,7 @@ enum IndexKind {
     }
 
     boolean isCncxTag(int tag) { return cncxTags.contains(tag); }
+
+    /** Whether the values of the tag are numbers of other entries of the same index. */
+    boolean isEntryTag(int tag) { return entryTags.contains(tag); }
 }

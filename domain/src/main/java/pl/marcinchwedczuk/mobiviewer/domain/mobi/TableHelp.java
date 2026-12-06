@@ -18,6 +18,7 @@ final class TableHelp {
             case FRAGMENT -> HELP.get("Fragment Entries");
             case SKELETON -> HELP.get("Skeleton Entries");
             case GUIDE -> HELP.get("Guide Entries");
+            case ORTHOGRAPHIC -> HELP.get("Orthographic Entries");
             case OTHER -> HELP.get("Index Entries");
         };
     }

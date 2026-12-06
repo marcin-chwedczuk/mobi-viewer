@@ -330,6 +330,8 @@ public final class MobiStructureLoader implements StructureLoader {
                 children.add(StructureNode.leaf("Entries (%,d)".formatted(index.entries().size()),
                         index.entriesTable().withHelp(TableHelp.entries(index.kind()))));
             }
+            index.ordt().ifPresent(o -> children.add(StructureNode.leaf(
+                    "Character Table (%,d)".formatted(o.characters().size()), o.table().withHelp(TableHelp.get("ORDT")))));
             index.errors().forEach(e -> children.add(StructureNode.leaf("Error", new EmptyContent(e))));
             for (MobiIndex.Part part : index.parts()) {
                 StructureNode raw = recordNode(db, part.index(), labels[part.index()]);
