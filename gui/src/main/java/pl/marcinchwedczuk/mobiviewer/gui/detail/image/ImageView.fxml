@@ -15,6 +15,7 @@
         <ScrollPane fx:id="scrollPane" pannable="true" styleClass="image-scroll">
             <StackPane fx:id="imageHolder">
                 <ImageView fx:id="imageView" preserveRatio="true" smooth="true"/>
+                <Label fx:id="problemLabel" styleClass="empty-message" wrapText="true" maxWidth="500"/>
             </StackPane>
         </ScrollPane>
     </center>

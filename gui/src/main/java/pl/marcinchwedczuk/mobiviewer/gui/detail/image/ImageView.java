@@ -19,6 +19,7 @@ public class ImageView implements DetailView<ImageViewModel> {
     @FXML private ScrollPane scrollPane;
     @FXML private StackPane imageHolder;
     @FXML private javafx.scene.image.ImageView imageView;
+    @FXML private Label problemLabel;
 
     private ImageViewModel viewModel;
 
@@ -44,6 +45,8 @@ public class ImageView implements DetailView<ImageViewModel> {
 
         imageView.setImage(newViewModel.image());
         infoLabel.setText(newViewModel.info());
+        problemLabel.setText(newViewModel.problem().orElse(""));
+        problemLabel.setVisible(newViewModel.problem().isPresent());
         fitToWindowCheckBox.selectedProperty().bindBidirectional(newViewModel.fitToWindowProperty());
         updateFit();
         scrollPane.setHvalue(0);

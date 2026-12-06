@@ -108,7 +108,8 @@ public class MainWindowIT {
         robot.clickOn(robot.lookup(".image-view .check-box").queryAs(CheckBox.class));
         screenshot("07-image-100");
         clickTreeItem("Record 165 — broken JPEG");
-        assertThat(robot.lookup(".image-view .info-label").queryLabeled().getText()).contains("cannot decode");
+        assertThat(robot.lookup(".image-view .info-label").queryLabeled().getText()).contains("not decoded");
+        assertThat(robot.lookup(".image-view .empty-message").queryLabeled().getText()).contains("truncated or malformed");
 
         // Back to the header: the view is reused and still works
         expand("Record 0");

@@ -33,7 +33,7 @@
     }
 }
 
-.empty-view .empty-message {
+.empty-view .empty-message, .image-view .empty-message {
     -fx-text-fill: $muted-text;
     -fx-font-size: 14px;
     -fx-padding: 20px;
