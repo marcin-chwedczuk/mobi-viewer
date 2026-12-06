@@ -15,6 +15,7 @@ final class HeaderRecordBuilder {
     private int huffmanOffset, huffmanCount;
     private int fdstRecord = 0xFFFF_FFFF;
     private int ncxIndex = 0xFFFF_FFFF;
+    private int fragmentIndex = 0xFFFF_FFFF, skeletonIndex = 0xFFFF_FFFF;
     private int fileVersion = 6;
     private int mobiHeaderLength = 0x108;
     private boolean withMobiHeader = true;
@@ -31,6 +32,8 @@ final class HeaderRecordBuilder {
     HeaderRecordBuilder huffman(int offset, int count) { this.huffmanOffset = offset; this.huffmanCount = count; return this; }
     HeaderRecordBuilder fdstRecord(int relativeIndex) { this.fdstRecord = relativeIndex; return this; }
     HeaderRecordBuilder ncxIndex(int relativeIndex) { this.ncxIndex = relativeIndex; return this; }
+    HeaderRecordBuilder fragmentIndex(int relativeIndex) { this.fragmentIndex = relativeIndex; return this; }
+    HeaderRecordBuilder skeletonIndex(int relativeIndex) { this.skeletonIndex = relativeIndex; return this; }
     HeaderRecordBuilder fileVersion(int version) { this.fileVersion = version; return this; }
     HeaderRecordBuilder mobiHeaderLength(int length) { this.mobiHeaderLength = length; return this; }
     HeaderRecordBuilder withoutMobiHeader() { this.withMobiHeader = false; return this; }
@@ -76,6 +79,7 @@ final class HeaderRecordBuilder {
             if (mobiHeaderLength >= 0xC8 - 16) head.putInt(0xC0, fdstRecord); // FDST / first+last content record
             if (mobiHeaderLength >= 0xCC - 16) head.putInt(0xC8, 3);            // FCIS record
             if (mobiHeaderLength >= 0xF8 - 16) head.putInt(0xF4, ncxIndex);
+            if (mobiHeaderLength >= 0x108 - 16 && fileVersion >= 8) head.putInt(0xF8, fragmentIndex).putInt(0xFC, skeletonIndex);
         }
         out.writeBytes(head.array());
 

@@ -18,7 +18,7 @@ Help texts for FCIS records.
 
 ## Text Length
 <p>Length of the decompressed text, the same as the PalmDOC header's <i>Text Length</i> in all known
-books (in KF8 the length of the first flow only).</p>
+books.</p>
 
 ## Unknown
 <p>Meaning unknown. Constant values written by the tools that create MOBI files.</p>

@@ -315,4 +315,31 @@ class MobiStructureLoaderTest {
 
         assertThat(titles(child(root, "Record 2 — BOUNDARY"))).containsExactly("Record Layout");
     }
+
+    @Test
+    void kf8_parts_are_rebuilt_from_skeleton_and_fragment_indexes() throws Exception {
+        String skeleton = Kf8PartsTest.SKEL;
+        String flow0 = skeleton + "<p>A</p>";
+        var skeletons = new IndexBuilder().tags(new int[][] { { 1, 1, 0x03, 0 }, { 6, 2, 0x0C, 0 }, { 0, 0, 0, 1 } })
+                .record().entry("SKEL0000000000", 0b0101, 1, 0, skeleton.length());
+        var fragments = new IndexBuilder()
+                .tags(new int[][] { { 2, 1, 0x01, 0 }, { 3, 1, 0x02, 0 }, { 4, 1, 0x04, 0 }, { 6, 2, 0x08, 0 }, { 0, 0, 0, 1 } })
+                .string("P-//*[@aid='0']")
+                .record().entry("%010d".formatted(Kf8PartsTest.BODY), 0x0F, 0, 0, 0, 0, 8);
+
+        StructureNode root = MobiStructureLoader.build("book.azw3", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().fileVersion(8).textRecordCount(1).textLength(flow0.length())
+                        .skeletonIndex(2).fragmentIndex(4).build())
+                .record(flow0) // ASCII text is a valid PalmDOC literal run
+                .record(skeletons.primary()).record(skeletons.data(0))
+                .record(fragments.primary()).record(fragments.data(0)).record(fragments.cncx())
+                .build());
+
+        StructureNode section = child(root, "KF8");
+        assertThat(titles(section)).contains("XHTML Parts (1)");
+        StructureNode parts = child(section, "XHTML Parts (1)");
+        assertThat(titles(parts)).containsExactly("Part List", "part0000.html");
+        assertThat(((TextContent) child(parts, "part0000.html").content()).text())
+                .isEqualTo("<html><body><p>A</p></body></html>");
+    }
 }

@@ -191,6 +191,7 @@ public final class MobiStructureLoader implements StructureLoader {
                     db, start + 1, textCount, palmDoc.orElseThrow(), mobi.map(MobiHeader::extraDataFlags).orElse(0L),
                     expectedTextLength(db), decompressor(dictionary), unsupported));
             bookText.ifPresent(t -> children.add(textRecordsNode(db, textCount, labels, t, unsupported, charset)));
+            bookText.flatMap(BookText::text).flatMap(text -> partsNode(db, text, charset)).ifPresent(children::add);
             var context = new RecordDetails.Context(palmDoc.map(PalmDocHeader::textLength).orElse(-1L),
                     bookText.flatMap(BookText::text), charset);
 
@@ -211,24 +212,51 @@ public final class MobiStructureLoader implements StructureLoader {
         }
 
         /**
-         * In KF8 the PalmDOC Text Length covers only the first flow (the HTML); CSS and SVG flows follow it
-         * in the same text. The whole text ends where the last flow in the FDST record ends.
+         * In KF8 the text holds the HTML (flow 0) followed by CSS and SVG flows. KindleGen writes only the
+         * length of flow 0 as PalmDOC Text Length, calibre the length of the whole text. The whole text ends
+         * where the last flow in the FDST record ends, so that is checked when there is an FDST record.
          */
         private BookText.ExpectedLength expectedTextLength(PalmDatabase db) {
-            var palmDocLength = new BookText.ExpectedLength(palmDoc.orElseThrow().textLength(), "PalmDOC header");
+            return fdst(db).filter(f -> !f.flows().isEmpty())
+                    .map(f -> new BookText.ExpectedLength(f.flows().getLast().end(), "FDST record"))
+                    .orElseGet(() -> new BookText.ExpectedLength(palmDoc.orElseThrow().textLength(), "PalmDOC header"));
+        }
+
+        /** The KF8 FDST record, when the MOBI header points to a valid one. Problems are shown in its own node. */
+        private Optional<FdstRecord> fdst(PalmDatabase db) {
             if (mobi.isEmpty() || !mobi.get().isKf8() || mobi.get().fdstRecord() == MobiHeader.NO_RECORD) {
-                return palmDocLength;
+                return Optional.empty();
             }
             long index = start + mobi.get().fdstRecord();
-            if (index >= end || db.records().get((int) index).problem().isPresent()) return palmDocLength;
+            if (index >= end || db.records().get((int) index).problem().isPresent()) return Optional.empty();
             RecordEntry entry = db.records().get((int) index);
             try {
-                FdstRecord fdst = FdstRecord.parse(db.file(), (int) entry.offset(), (int) (entry.offset() + entry.size()));
-                if (fdst.flows().isEmpty()) return palmDocLength;
-                return new BookText.ExpectedLength(fdst.flows().getLast().end(), "FDST record");
+                return Optional.of(FdstRecord.parse(db.file(), (int) entry.offset(), (int) (entry.offset() + entry.size())));
             } catch (InvalidFileException e) {
-                return palmDocLength; // reported in the FDST record's node
+                return Optional.empty();
             }
+        }
+
+        /** KF8: the XHTML parts rebuilt from flow 0 with the skeleton and fragment indexes. */
+        private Optional<StructureNode> partsNode(PalmDatabase db, byte[] text, Charset charset) {
+            Optional<MobiIndex> skeletons = indexes.stream().filter(i -> i.kind() == IndexKind.SKELETON).findFirst();
+            Optional<MobiIndex> fragments = indexes.stream().filter(i -> i.kind() == IndexKind.FRAGMENT).findFirst();
+            if (skeletons.isEmpty() || fragments.isEmpty()) return Optional.empty();
+
+            // Flow 0 (the HTML) as given by FDST; without FDST the whole text.
+            long flow0End = fdst(db).filter(f -> !f.flows().isEmpty()).map(f -> f.flows().getFirst().end()).orElse((long) text.length);
+            int flow0Length = (int) Math.min(text.length, flow0End);
+            byte[] flow0 = java.util.Arrays.copyOf(text, flow0Length);
+            Kf8Parts parts = Kf8Parts.build(skeletons.get(), fragments.get(), flow0, charset);
+
+            List<StructureNode> children = new ArrayList<>();
+            children.add(StructureNode.leaf("Part List", parts.table()));
+            parts.problems().forEach(p -> children.add(StructureNode.leaf("Error", new EmptyContent(p))));
+            for (Kf8Parts.Part part : parts.parts()) {
+                children.add(StructureNode.leaf("part%04d.html".formatted(part.number()),
+                        new TextContent(part.html(), TextLanguage.HTML)));
+            }
+            return Optional.of(StructureNode.group("XHTML Parts (%,d)".formatted(parts.parts().size()), children));
         }
 
         /** Why the text cannot be decompressed, if it cannot. */
