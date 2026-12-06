@@ -13,6 +13,9 @@
                 <SeparatorMenuItem/>
                 <MenuItem text="_Quit" onAction="#onQuit" accelerator="Shortcut+Q"/>
             </Menu>
+            <Menu text="_View">
+                <MenuItem text="_Fonts…" onAction="#onFonts"/>
+            </Menu>
             <Menu text="_Navigate">
                 <MenuItem fx:id="backMenuItem" text="_Back" onAction="#onBack" accelerator="Shortcut+OPEN_BRACKET"/>
             </Menu>

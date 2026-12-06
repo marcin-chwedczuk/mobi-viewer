@@ -5,6 +5,7 @@ import pl.marcinchwedczuk.mobiviewer.gui.detail.DetailViewModel;
 import pl.marcinchwedczuk.mobiviewer.gui.detail.DetailViewModels;
 import pl.marcinchwedczuk.mobiviewer.gui.detail.empty.EmptyViewModel;
 import pl.marcinchwedczuk.mobiviewer.domain.mobi.BookExtractor;
+import pl.marcinchwedczuk.mobiviewer.gui.settings.FontSettings;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureLoader;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.NodeFiles;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureNode;
@@ -40,6 +41,8 @@ public final class MainWindowViewModel {
     private final ReadOnlyBooleanWrapper loading = new ReadOnlyBooleanWrapper(this, "loading", false);
     private final ReadOnlyBooleanWrapper canGoBack = new ReadOnlyBooleanWrapper(this, "canGoBack", false);
     private final ReadOnlyBooleanWrapper canExtract = new ReadOnlyBooleanWrapper(this, "canExtract", false);
+    private final ObjectProperty<FontSettings> fontSettings =
+            new SimpleObjectProperty<>(this, "fontSettings", FontSettings.DEFAULTS);
 
     /** The file whose tree is shown. */
     private Path openedFile;
@@ -223,4 +226,6 @@ public final class MainWindowViewModel {
     public ReadOnlyBooleanProperty loadingProperty() { return loading.getReadOnlyProperty(); }
     public ReadOnlyBooleanProperty canGoBackProperty() { return canGoBack.getReadOnlyProperty(); }
     public ReadOnlyBooleanProperty canExtractProperty() { return canExtract.getReadOnlyProperty(); }
+    /** The fonts of the window; set from the saved settings at start, and by View › Fonts…. */
+    public ObjectProperty<FontSettings> fontSettingsProperty() { return fontSettings; }
 }

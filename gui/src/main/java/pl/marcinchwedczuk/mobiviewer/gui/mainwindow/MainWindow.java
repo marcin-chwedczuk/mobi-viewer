@@ -18,6 +18,8 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.control.Alert;
 import javafx.stage.DirectoryChooser;
+import pl.marcinchwedczuk.mobiviewer.gui.settings.FontSettings;
+import pl.marcinchwedczuk.mobiviewer.gui.settings.FontsDialog;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -110,6 +112,7 @@ public class MainWindow {
         loadingIndicator.visibleProperty().bind(viewModel.loadingProperty());
         loadingIndicator.managedProperty().bind(viewModel.loadingProperty());
         backMenuItem.disableProperty().bind(viewModel.canGoBackProperty().not());
+        viewModel.fontSettingsProperty().subscribe(this::applyFonts);
         extractMenuItem.disableProperty().bind(viewModel.canExtractProperty().not());
         saveMenuItem.disableProperty().bind(javafx.beans.binding.Bindings.createBooleanBinding(
                 () -> !MainWindowViewModel.canSave(viewModel.selectedNodeProperty().get()), viewModel.selectedNodeProperty()));
@@ -197,6 +200,17 @@ public class MainWindow {
             lastSaveDirectory = file.getParentFile();
             viewModel.saveNode(node, file.toPath());
         }
+    }
+
+    /** The font stylesheet comes after the main one, so that it wins over it. */
+    private void applyFonts(FontSettings settings) {
+        root.getStylesheets().removeIf(url -> url.startsWith("data:text/css"));
+        root.getStylesheets().add(settings.cssDataUrl());
+    }
+
+    @FXML
+    private void onFonts() {
+        FontsDialog.ask(stage, viewModel.fontSettingsProperty().get()).ifPresent(viewModel.fontSettingsProperty()::set);
     }
 
     @FXML
