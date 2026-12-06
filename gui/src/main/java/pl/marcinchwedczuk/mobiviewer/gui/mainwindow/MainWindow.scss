@@ -98,3 +98,18 @@
         .at-rule { -fx-fill: #d73a49; }
     }
 }
+
+.structure-tree {
+    .tree-icon, .tree-icon-error {
+        -fx-icon-size: 13px;
+    }
+    .tree-icon {
+        -fx-icon-color: #5a6a7a;
+    }
+    .tree-icon-error {
+        -fx-icon-color: #c0392b;
+    }
+    .tree-cell:selected .tree-icon, .tree-cell:selected .tree-icon-error {
+        -fx-icon-color: white;
+    }
+}

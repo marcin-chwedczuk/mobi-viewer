@@ -5,6 +5,8 @@ module pl.marcinchwedczuk.mobiviewer.gui {
     requires javafx.fxml;
     requires org.fxmisc.richtext;
     requires org.fxmisc.flowless;
+    requires org.kordamp.ikonli.javafx;
+    requires org.kordamp.ikonli.fontawesome6;
 
     exports pl.marcinchwedczuk.mobiviewer.gui;
 

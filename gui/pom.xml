@@ -37,6 +37,18 @@
             <artifactId>domain</artifactId>
         </dependency>
 
+        <!-- Icons in the structure tree -->
+        <dependency>
+            <groupId>org.kordamp.ikonli</groupId>
+            <artifactId>ikonli-javafx</artifactId>
+            <version>12.4.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.kordamp.ikonli</groupId>
+            <artifactId>ikonli-fontawesome6-pack</artifactId>
+            <version>12.4.0</version>
+        </dependency>
+
         <!-- Virtualized text area for large texts and highlighting -->
         <dependency>
             <groupId>org.fxmisc.richtext</groupId>
@@ -74,6 +86,13 @@
             <groupId>org.testfx</groupId>
             <artifactId>testfx-core</artifactId>
             <scope>test</scope>
+            <exclusions>
+                <!-- Only for OSGi containers; on the test class path it makes Ikonli try (and fail) to use OSGi. -->
+                <exclusion>
+                    <groupId>org.osgi</groupId>
+                    <artifactId>org.osgi.core</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.testfx</groupId>

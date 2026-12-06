@@ -17,6 +17,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import org.kordamp.ikonli.javafx.FontIcon;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.StructureNode;
 
 import java.io.File;
@@ -66,7 +67,15 @@ public class MainWindow {
             @Override
             protected void updateItem(StructureNode node, boolean empty) {
                 super.updateItem(node, empty);
-                setText(empty || node == null ? null : node.title());
+                if (empty || node == null) {
+                    setText(null);
+                    setGraphic(null);
+                    return;
+                }
+                setText(node.title());
+                FontIcon icon = new FontIcon(NodeIcons.iconFor(node, getTreeItem() != null && getTreeItem().getParent() == null));
+                icon.getStyleClass().add(NodeIcons.isError(node) ? "tree-icon-error" : "tree-icon");
+                setGraphic(icon);
             }
         });
 

@@ -7,6 +7,7 @@ import pl.marcinchwedczuk.mobiviewer.domain.palmdb.RecordEntry;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.BinaryContent;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.EmptyContent;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.Field;
+import pl.marcinchwedczuk.mobiviewer.domain.structure.FontContent;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.HeaderContent;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.ImageContent;
 import pl.marcinchwedczuk.mobiviewer.domain.structure.ImageFormat;
@@ -98,7 +99,8 @@ final class RecordDetails {
     private static List<StructureNode> font(FontRecord font) {
         List<StructureNode> nodes = new ArrayList<>(List.of(layoutNode(font.fields())));
         font.font().ifPresent(bytes -> nodes.add(StructureNode.leaf(
-                "Decoded Font (%s)".formatted(FontRecord.fontType(bytes)), new BinaryContent(0, ByteBuffer.wrap(bytes)))));
+                "Decoded Font (%s)".formatted(FontRecord.fontType(bytes)),
+                new FontContent(ByteBuffer.wrap(bytes), FontRecord.fontType(bytes)))));
         font.problem().ifPresent(p -> nodes.add(StructureNode.leaf("Error", new EmptyContent(p))));
         return nodes;
     }

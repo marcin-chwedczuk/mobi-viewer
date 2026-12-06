@@ -23,6 +23,7 @@ public final class DetailViewModels {
             case ImageContent c -> new ImageViewModel(c);
             case TextContent c -> new CodeViewModel(c);
             case BinaryContent c -> new HexViewModel(c);
+            case FontContent c -> new HexViewModel(new BinaryContent(0, c.data()));
         };
     }
 }
