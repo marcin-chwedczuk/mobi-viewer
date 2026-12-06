@@ -40,7 +40,12 @@ public record MobiHeader(long headerLength, long fileVersion, long textEncoding,
      * Orthographic Index field).
      */
     public static final List<String> INDEX_FIELDS = List.of(
-            "NCX Index", "Fragment Index", "Skeleton Index", "Guide Index", "Orthographic Index", "Inflection Index");
+            "NCX Index", "Fragment Index", "Skeleton Index", "Guide Index", "Orthographic Index", "Inflection Index",
+            "Index Names", "Index Keys", "Extra Index 0", "Extra Index 1", "Extra Index 2", "Extra Index 3",
+            "Extra Index 4", "Extra Index 5");
+
+    /** Indexes of ordinary books; the other index fields are only used by dictionaries. */
+    static final List<String> BOOK_INDEX_FIELDS = List.of("NCX Index", "Fragment Index", "Skeleton Index", "Guide Index");
 
     public static final long ENCODING_UTF8 = 65001;
     public static final long EXTH_PRESENT_FLAG = 0x40;

@@ -30,7 +30,7 @@ enum IndexKind {
      * values are entry numbers of the inflection index.
      */
     ORTHOGRAPHIC("Orthographic Index", "Headword", Map.of(
-            1, "Text Offset", 2, "Text Length", 22, "Refers to Entry", 42, "Inflection Groups"),
+            1, "Text Offset", 2, "Text Length", 22, "Refers to Entry", 42, "Inflection Groups", 69, "Homograph"),
             Set.of(), Set.of(22)),
     /**
      * Inflection rules and groups (the scheme KindleUnpack reads). Rule entries have the rule as their name
@@ -46,7 +46,24 @@ enum IndexKind {
      * matching endings of the base form (e.g. "ögel" and "ogel").
      */
     INFLECTION_ENDINGS("", "Ending", Map.of(7, "Base Endings"), Set.of()),
+    /**
+     * Names of the dictionary's lookup indexes ("dic", "headword"; the same name is in the orthographic
+     * index header) and, in one sample, "homo" with tag 11 values (0, 0, 69), which seems to name tag 69
+     * of the orthographic index (homographs).
+     */
+    INDEX_NAMES("Index Names", "Index Name", Map.of(), Set.of()),
+    /**
+     * An index no header field points to, found in a dictionary. Its keys look like sound or spelling keys
+     * (a letter code followed by consonant classes), and tags 37, 38 and 39 list headwords that match them,
+     * probably for spelling suggestions.
+     */
+    HEADWORD_KEYS("", "Key", Map.of(37, "Headwords", 38, "Headwords", 39, "Headwords"), Set.of()),
     OTHER("", "Name", Map.of(), Set.of());
+
+    /** Tags whose values are entry numbers of the orthographic index. */
+    boolean isHeadwordTag(int tag) {
+        return this == HEADWORD_KEYS && tagNames.containsKey(tag);
+    }
 
     private final String headerField;
     private final String identColumn;

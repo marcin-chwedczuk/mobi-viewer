@@ -35,6 +35,10 @@ final class IndexBuilder {
 
     /** Bytes after the ORDT tables, e.g. an SPL1 section. */
     IndexBuilder trailer(byte[] bytes) { this.trailer = bytes; return this; }
+
+    /** No text encoding in the header (0xFFFFFFFF) and entry names as 16-bit character codes. */
+    IndexBuilder sixteenBitNames() { this.sixteenBit = true; return this; }
+    private boolean sixteenBit;
     IndexBuilder totalCount(int count) { this.totalCount = count; return this; }
 
     /** Starts a new data record; entries added next go into it. */
@@ -71,6 +75,7 @@ final class IndexBuilder {
     }
 
     private byte[] encodeIdent(String ident) {
+        if (sixteenBit) return ident.getBytes(StandardCharsets.UTF_16BE);
         if (ordt == null) return ident.getBytes(StandardCharsets.UTF_8);
         var out = ByteBuffer.allocate(2 * ident.length());
         for (char c : ident.toCharArray()) {
@@ -115,7 +120,7 @@ final class IndexBuilder {
             body.writeBytes(ByteBuffer.allocate(2).putShort((short) ids.size()).array());
         }
         int total = totalCount != null ? totalCount : idents.stream().mapToInt(List::size).sum();
-        byte[] record = assemble(0, records.size(), ordt == null ? 65001 : 65002, total, strings.isEmpty() ? 0 : 1,
+        byte[] record = assemble(0, records.size(), sixteenBit ? 0xFFFF_FFFF : ordt == null ? 65001 : 65002, total, strings.isEmpty() ? 0 : 1,
                 name, body, offsets);
         if (ordt == null) return record;
 

@@ -146,7 +146,7 @@ public final class MobiStructureLoader implements StructureLoader {
             for (String name : MobiHeader.INDEX_FIELDS) {
                 Long relative = mobi.indexes().get(name);
                 if (relative == null || relative == 0) continue; // 0 would be the header record: no index
-                boolean dictionary = name.equals("Orthographic Index") || name.equals("Inflection Index");
+                boolean dictionary = !MobiHeader.BOOK_INDEX_FIELDS.contains(name);
                 long first = start + relative;
                 if (first <= start || first >= end) {
                     if (!dictionary) errors.add("%s points to record %d, outside of the book part.".formatted(name, first));
@@ -157,8 +157,39 @@ public final class MobiStructureLoader implements StructureLoader {
                 if (dictionary && kinds[index] != RecordKind.INDX) continue;
                 indexes.add(MobiIndex.read(db, name, index, end, charset));
             }
+            readUnreferencedIndexes(db, start, end, kinds, charset, indexes);
             indexes.sort(java.util.Comparator.comparingInt(MobiIndex::firstRecord));
             return indexes;
+        }
+
+        /**
+         * Dictionaries can hold indexes no header field points to. A primary INDX record (one with a TAGX
+         * section) that is not part of another index is read as an index; when it declares no text
+         * encoding, its entry names are read as 16-bit character codes.
+         */
+        private static void readUnreferencedIndexes(PalmDatabase db, int start, int end, RecordKind[] kinds,
+                                                    Charset charset, List<MobiIndex> indexes) {
+            if (indexes.isEmpty()) return;
+            for (int index = start + 1; index < end; index++) {
+                int i = index;
+                if (kinds[i] != RecordKind.INDX || indexes.stream().anyMatch(x -> x.contains(i)) || !isPrimaryIndx(db, i)) {
+                    continue;
+                }
+                MobiIndex found = MobiIndex.read(db, "Unreferenced Index", i, end, charset, true);
+                indexes.add(found);
+                index = found.firstRecord() + found.recordCount() - 1;
+            }
+        }
+
+        /** Index type 0 and a TAGX section right after the header. */
+        private static boolean isPrimaryIndx(PalmDatabase db, int index) {
+            RecordEntry e = db.records().get(index);
+            if (e.problem().isPresent() || e.size() < 196) return false;
+            ByteBuffer file = db.file();
+            int at = (int) e.offset();
+            long headerLength = Integer.toUnsignedLong(file.getInt(at + 4));
+            return file.getInt(at + 12) == 0 && headerLength + 4 <= e.size()
+                    && file.getInt(at + (int) headerLength) == 0x54414758; // "TAGX"
         }
 
         private static void markImage(String[] labels, RecordKind[] kinds, int index, String role) {
@@ -207,7 +238,8 @@ public final class MobiStructureLoader implements StructureLoader {
             dictionary.ifPresent(d -> children.add(dictionaryNode(db, d, labels)));
             Optional<MobiIndex> inflections = indexes.stream()
                     .filter(i -> i.kind() == IndexKind.INFLECTION || i.kind() == IndexKind.INFLECTION_ENDINGS).findFirst();
-            indexes.forEach(index -> children.add(indexNode(db, index, labels, inflections)));
+            Optional<MobiIndex> headwords = indexes.stream().filter(i -> i.kind() == IndexKind.ORTHOGRAPHIC).findFirst();
+            indexes.forEach(index -> children.add(indexNode(db, index, labels, inflections, headwords)));
             if (!images.isEmpty()) children.add(StructureNode.group("Images (%,d)".formatted(images.size()), images));
             children.addAll(others);
 
@@ -327,11 +359,11 @@ public final class MobiStructureLoader implements StructureLoader {
         }
 
         private static StructureNode indexNode(PalmDatabase db, MobiIndex index, String[] labels,
-                                               Optional<MobiIndex> inflections) {
+                                               Optional<MobiIndex> inflections, Optional<MobiIndex> headwords) {
             List<StructureNode> children = new ArrayList<>();
             if (index.parts().getFirst().indx().isPresent()) {
                 children.add(StructureNode.leaf("Entries (%,d)".formatted(index.entries().size()),
-                        index.entriesTable(inflections).withHelp(TableHelp.entries(index.kind()))));
+                        index.entriesTable(inflections, headwords).withHelp(TableHelp.entries(index.kind()))));
             }
             index.ordt().ifPresent(o -> children.add(StructureNode.leaf(
                     "Character Table (%,d)".formatted(o.characters().size()), o.table().withHelp(TableHelp.get("ORDT")))));

@@ -44,7 +44,9 @@ store each value twice.</p>
 <p>The headwords of a dictionary, in sort order. <i>Text Offset</i> is where the headword's article
 starts in the book text and <i>Text Length</i> its length (not all dictionaries store it).
 <i>Refers to Entry</i> is the headword another spelling points to (e.g. <code>1000fach</code> to
-<code>tausendfach</code>); such entries usually have no article of their own. <i>Inflection Groups</i>
+<code>tausendfach</code>); such entries usually have no article of their own. <i>Homograph</i>
+appears on headwords spelled the same as another one (e.g. two entries <code>-ary</code>); the
+<b>Index Names</b> index calls this tag "homo". What its numbers mean is not known. <i>Inflection Groups</i>
 are entry numbers of the inflection index; each is shown with the forms its rules make of the
 headword (e.g. <code>787: 1000-jährige, 1000-jährigen, …</code>). Rules that do not fit the word
 are counted as not applicable. Other tags are not known. Names are decoded with the ORDT tables
@@ -93,3 +95,20 @@ Values below 0x20 are ligatures, written as the code followed by the ligature's 
 ## Inflection Strings
 <p>The strings of an inflection index in the older format (with tag 7). The record has no structure:
 entries refer to its strings by length and offset. Listed are the strings that entries refer to.</p>
+
+## Index Names
+<p>Names of the dictionary's lookup indexes. The name of the orthographic index (e.g. <code>dic</code>
+or <code>headword</code>) is also stored in its INDX header; the tag values of such entries are not
+known. One sample also has <code>homo</code>, with tag 11 values (0, 0, 69): it seems to name tag 69
+of the orthographic index, which marks homographs. This reading comes from examining sample
+dictionaries; the index is not documented.</p>
+
+## Headword Keys
+<p>A dictionary index that no field of the MOBI header points to; it was found by looking for INDX
+records with a TAGX section that belong to no other index. Its keys are 16-bit character codes and
+look like sound or spelling keys: a code for the first letter followed by letters standing for
+classes of consonants, e.g. the key <code>\x04ee</code> lists <i>ab ovo</i>, <i>A-bomb</i>,
+<i>above</i> and <i>ABV</i>. Tags 37, 38 and 39 are lists of headwords (entry numbers of the
+orthographic index), shown with the headword; how they differ is not known. Tags 1 and 2 are always 1.
+The index is probably used for spelling suggestions. This reading comes from examining one sample
+dictionary; the index is not documented.</p>

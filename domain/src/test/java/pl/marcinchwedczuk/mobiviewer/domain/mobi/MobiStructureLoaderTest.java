@@ -307,6 +307,34 @@ class MobiStructureLoaderTest {
     }
 
     @Test
+    void dictionary_indexes_without_header_field_are_found() throws Exception {
+        int[][] orthTags = { { 1, 1, 0x01, 0 }, { 0, 0, 0, 1 } };
+        var ortho = new IndexBuilder().tags(orthTags).record().entry("Bad", 0x01, 0).entry("Zyklus", 0x01, 4);
+        int[][] keyTags = { { 38, 1, 0x03, 0 }, { 0, 0, 0, 1 } };
+        var keys = new IndexBuilder().tags(keyTags).sixteenBitNames().record().entry("\u0004e", 0x03, 2, 1, 0);
+        int[][] nameTags = { { 1, 1, 0x01, 0 }, { 0, 0, 0, 1 } };
+        var names = new IndexBuilder().tags(nameTags).record().entry("dic", 0x01, 0);
+        StructureNode root = MobiStructureLoader.build("dict.mobi", new PalmDbBuilder()
+                .record(new HeaderRecordBuilder().textRecordCount(1).textLength(4).orthographicIndex(2).indexNames(6).build())
+                .record("text")
+                .record(ortho.primary()).record(ortho.data(0))
+                .record(keys.primary()).record(keys.data(0))
+                .record(names.primary()).record(names.data(0))
+                .build());
+
+        StructureNode section = child(root, "MOBI 6");
+        StructureNode keyIndex = child(section, "Unreferenced Index (records 4\u20135)");
+        assertThat(titles(keyIndex)).containsExactly("Entries (1)", "Record 4 \u2014 INDX", "Record 5 \u2014 INDX");
+        TableContent keyEntries = (TableContent) child(keyIndex, "Entries (1)").content();
+        assertThat(keyEntries.columns()).containsExactly("#", "Key", "Headwords (tag 38)");
+        assertThat(keyEntries.rows()).containsExactly(List.of("0", "\\x04e", "1 (Zyklus), 0 (Bad)"));
+
+        TableContent nameEntries = (TableContent) child(child(section, "Index Names (records 6\u20137)"), "Entries (1)").content();
+        assertThat(nameEntries.columns()).containsExactly("#", "Index Name", "Tag 1");
+        assertThat(nameEntries.rows()).containsExactly(List.of("0", "dic", "0"));
+    }
+
+    @Test
     void index_inconsistencies_are_reported() throws Exception {
         IndexBuilder ncx = ncx().totalCount(5);
         StructureNode root = MobiStructureLoader.build("book.mobi", new PalmDbBuilder()

@@ -65,7 +65,16 @@ public record MobiIndex(String name, IndexKind kind, int firstRecord, List<Part>
      * @param fallback charset of the book, used when the index does not declare its own
      */
     static MobiIndex read(PalmDatabase db, String name, int first, int end, Charset fallback) {
-        IndexKind kind = IndexKind.forHeaderField(name);
+        return read(db, name, first, end, fallback, false);
+    }
+
+    /**
+     * @param sixteenBitNames entry names are 16-bit character codes when the index declares no text
+     *                        encoding and has no ORDT tables (seen in unreferenced dictionary indexes)
+     */
+    static MobiIndex read(PalmDatabase db, String name, int first, int end, Charset fallback,
+                          boolean sixteenBitNames) {
+        IndexKind kind = sixteenBitNames ? IndexKind.OTHER : IndexKind.forHeaderField(name);
         List<Part> parts = new ArrayList<>();
         List<String> errors = new ArrayList<>();
 
@@ -81,9 +90,14 @@ public record MobiIndex(String name, IndexKind kind, int firstRecord, List<Part>
         if (kind == IndexKind.INFLECTION && primary.tags().stream().anyMatch(t -> !t.endFlag() && t.tag() == 7)) {
             kind = IndexKind.INFLECTION_ENDINGS;
         }
+        if (sixteenBitNames && primary.tags().stream().anyMatch(t -> !t.endFlag() && IndexKind.HEADWORD_KEYS.isHeadwordTag(t.tag()))) {
+            kind = IndexKind.HEADWORD_KEYS;
+        }
         IndxRecord.Header h = primary.header();
-        Charset charset = h.encoding() == MobiHeader.NO_RECORD ? fallback : TextEncoding.charset(h.encoding());
-        if (h.encoding() != MobiHeader.NO_RECORD && !charset.equals(fallback)) {
+        boolean sixteenBit = sixteenBitNames && h.encoding() == MobiHeader.NO_RECORD && primary.ordt().isEmpty();
+        Charset charset = sixteenBit ? java.nio.charset.StandardCharsets.UTF_16BE
+                : h.encoding() == MobiHeader.NO_RECORD ? fallback : TextEncoding.charset(h.encoding());
+        if (!charset.equals(fallback)) {
             primary = reparse(db, first, kind, charset, primary);
             parts.set(0, new Part(first, "INDX", Optional.of(primary), Optional.empty(), Optional.empty()));
         }
@@ -174,15 +188,16 @@ public record MobiIndex(String name, IndexKind kind, int firstRecord, List<Part>
 
     /** All entries, one column per tag; CNCX string offsets are shown with their strings. */
     public TableContent entriesTable() {
-        return entriesTable(Optional.empty());
+        return entriesTable(Optional.empty(), Optional.empty());
     }
 
     /**
      * All entries, one column per tag. CNCX string offsets are shown with their strings, inflection rules
      * and endings decoded, and for an orthographic index the inflection groups of each headword are shown
-     * with the forms they give, when the inflection index is passed.
+     * with the forms they give, when the inflection index is passed. Values that are headword numbers
+     * are shown with the headword when the orthographic index is passed.
      */
-    public TableContent entriesTable(Optional<MobiIndex> inflections) {
+    public TableContent entriesTable(Optional<MobiIndex> inflections, Optional<MobiIndex> headwords) {
         List<String> columns = new ArrayList<>(List.of("#", kind.identColumn()));
         tagOrder.forEach(tag -> columns.add(kind.tagColumn(Integer.parseInt(tag))));
         Optional<MobiIndex> rules = inflections.filter(i -> i.kind() == IndexKind.INFLECTION);
@@ -196,6 +211,8 @@ public record MobiIndex(String name, IndexKind kind, int firstRecord, List<Part>
                 if (kind == IndexKind.ORTHOGRAPHIC && tag == INFLECTION_GROUPS_TAG && rules.isPresent()) {
                     row.add(values.stream().map(g -> rules.get().inflectionGroup(e.ident(), g))
                             .collect(Collectors.joining("; ")));
+                } else if (kind.isHeadwordTag(tag) && headwords.isPresent()) {
+                    row.add(values.stream().map(v -> headwords.get().entryValue(v)).collect(Collectors.joining(", ")));
                 } else if (kind == IndexKind.INFLECTION_ENDINGS && tag == ENDINGS_TAG) {
                     row.add(endings(values));
                 } else {
@@ -213,7 +230,10 @@ public record MobiIndex(String name, IndexKind kind, int firstRecord, List<Part>
 
     /** Rules of an inflection index are shown decoded; group entries have no name. */
     private String identText(IndxRecord.Entry e) {
-        if (kind != IndexKind.INFLECTION || e.values().containsKey(RULES_TAG)) return e.ident();
+        if (kind != IndexKind.INFLECTION || e.values().containsKey(RULES_TAG)) {
+            String quoted = Formats.quoted(e.ident());
+            return quoted.substring(1, quoted.length() - 1); // control characters escaped
+        }
         return InflectionRule.describe(e.rawIdent());
     }
 
